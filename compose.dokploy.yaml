@@ -1,6 +1,7 @@
 # Dokploy: "Docker Compose" service from this GitHub repository, compose path `./compose.dokploy.yaml`.
 # Dokploy writes the service's Environment tab to `.env` next to this file. The app image is pulled from Docker Hub
-# (built by .github/workflows/dockerhub.yaml); set APP_IMAGE to pin a version, e.g. bubaley/hearfolio-cloud:0.2.0.
+# (built by .github/workflows/dockerhub.yaml). The release job writes the release's exact version below, so deploying
+# a release commit always runs that release; leave APP_IMAGE unset unless you need to pin another version.
 # Add the domain in Dokploy → Domains: service `app`, container port 8080, HTTPS on.
 # Guide: docs/deployment.md#dokploy.
 
@@ -19,7 +20,7 @@ x-healthcheck: &healthcheck
 
 services:
   app:
-    image: ${APP_IMAGE:-bubaley/hearfolio-cloud:latest}
+    image: ${APP_IMAGE:-bubaley/hearfolio-cloud:0.10.0}
     pull_policy: always
     restart: unless-stopped
     init: false # s6-overlay is PID 1

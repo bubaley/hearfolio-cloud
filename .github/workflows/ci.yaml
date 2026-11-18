@@ -328,6 +328,10 @@ jobs:
           jq --arg v "$VERSION" '{name} + {version: $v} + del(.name, .version)' frontend/package.json > "$RUNNER_TEMP/package.json"
           mv "$RUNNER_TEMP/package.json" frontend/package.json
           uv version "$VERSION" --project backend --no-sync
+          # Dokploy deploys this release commit: its compose file names the exact image of the release, so a deploy
+          # always pulls the new version instead of trusting a cached `latest`. APP_IMAGE still overrides it.
+          perl -pi -e 's/(\$\{APP_IMAGE:-[^:}]+:)[^}]+\}/$1$ENV{VERSION}}/' compose.dokploy.yaml
+          grep -q "hearfolio-cloud:${VERSION}}" compose.dokploy.yaml
           uvx --from "git-cliff==${GIT_CLIFF_VERSION}" git-cliff --tag "$TAG" --output CHANGELOG.md
           # git-cliff ends the file with a blank line; end-of-file-fixer expects exactly one newline.
           perl -0pi -e 's/\n+\z/\n/' CHANGELOG.md
@@ -341,7 +345,7 @@ jobs:
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
-          git add version.json frontend/package.json backend/pyproject.toml backend/uv.lock CHANGELOG.md
+          git add version.json frontend/package.json backend/pyproject.toml backend/uv.lock CHANGELOG.md compose.dokploy.yaml
           git commit -m "chore(release): ${TAG} [skip ci]"
           git tag -a "$TAG" -m "Release ${TAG}"
           if ! git push --atomic origin HEAD:refs/heads/main "refs/tags/${TAG}"; then
