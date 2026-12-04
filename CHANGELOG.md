@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 It is generated from conventional commits by the release job; do not edit it by hand.
 
+## [0.11.1] - 2026-12-04
+
+### Dependencies
+- **deps:** update the base and service images to the template versions (28f3931)
 ## [0.11.0] - 2026-12-04
 
 ### Features
