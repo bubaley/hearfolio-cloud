@@ -75,10 +75,19 @@ export const useRecordingResults = (id: MaybeRefOrGetter<string>) => {
     },
   })
   const regenerate = async (result: RecordingResult) => {
+    // The result shows «Ждёт своей очереди…» at once; the server answer and realtime take over from there.
+    const previous = queryCache.getQueryData(key()) as RecordingResult[] | undefined
+    queryCache.setQueryData(
+      key(),
+      previous?.map((item) =>
+        item.id === result.id ? { ...item, status: 'queued' as const, error_code: null, error_message: null } : item,
+      ),
+    )
     try {
       await recordingResultsRegenerate({ client, throwOnError: true, path: { item_id: result.id } })
       toast.default('Саммари создаётся заново')
     } catch (error) {
+      queryCache.setQueryData(key(), previous)
       toast.error(recordingErrorMessage(error, 'Не удалось перезапустить саммари'))
     } finally {
       void refresh().catch(() => undefined)

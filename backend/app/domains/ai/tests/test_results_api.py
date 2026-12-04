@@ -12,6 +12,7 @@ from app.domains.ai.tests.conftest import TEXT_MODEL
 from app.domains.library.models import (
     Project,
     ProjectMember,
+    Recording,
     RecordingEvent,
     RecordingEventKind,
     RecordingStatus,
@@ -155,9 +156,17 @@ async def test_generate_takes_a_result_once_and_reports_failures(ai_team, fake_a
 @pytest.mark.asyncio
 async def test_retry_and_retranscribe_endpoints(api_client, auth_headers, ai_team, kicks):
     headers = await auth_headers(ai_team.member, ai_team.org)
-    failed = await ai_team.recording(status=RecordingStatus.FAILED)
+    failed = await ai_team.recording(status=RecordingStatus.FAILED, error_code='empty', error_message='Пусто')
     response = await api_client.post(f'/api/v1/recordings/{failed.id}/retry', headers=headers)
     assert response.status_code == 200
+    # Queued at once, so the button visibly did something before the worker starts.
+    assert (response.json()['status'], response.json()['error_code'], response.json()['error_message']) == (
+        'queued',
+        None,
+        None,
+    )
+    stored = await Recording.get(id=failed.id)
+    assert (stored.status, stored.error_code) == (RecordingStatus.QUEUED, None)
     assert kicks.await_args.args == ('ai.process_recording', str(failed.id))
     assert kicks.await_args.kwargs == {'force': True}
 

@@ -88,7 +88,8 @@ async def test_failure_keeps_finished_segments_and_retry_resumes_without_duplica
     failed = await Recording.get(id=recording.id)
     assert failed.status == RecordingStatus.FAILED
     assert failed.error_code == 'auth'
-    assert failed.error_message == 'Ключ OpenRouter не принят: проверьте его в настройках AI'
+    # The message names the part of the audio that failed.
+    assert failed.error_message == 'Ключ OpenRouter не принят: проверьте его в настройках AI (фрагмент 1:00–2:00)'
     assert failed.transcript_text == 'Первый.'
     assert (failed.segments_done, failed.segments_total) == (1, 3)
 
@@ -291,7 +292,7 @@ async def test_retranscribe_keeps_the_old_transcript_until_success(ai_team, fake
     failed = await Recording.get(id=recording.id)
     assert failed.status == RecordingStatus.FAILED
     assert failed.transcript_text == 'Старый текст'
-    assert failed.error_message == 'На счёте OpenRouter недостаточно средств'
+    assert failed.error_message == 'На счёте OpenRouter недостаточно средств (фрагмент 1:00–2:00)'
 
     fake_ai.transcripts = ['Новый два.']
     await ai_team.processor(segmenter).process(recording.id, force=True)
@@ -442,6 +443,52 @@ async def test_resume_continues_after_the_last_saved_chunk_not_its_last_phrase(a
     assert stored.transcript_text == 'Раз.\nДва.\nТри.\nЧетыре.'
     assert [s['start_ms'] for s in stored.transcript_segments] == [1000, 38_000, 65_000, 125_000]
     assert (stored.segments_done, stored.segments_total) == (3, 3)
+
+
+@pytest.mark.asyncio
+async def test_two_hour_meeting_with_a_break_is_transcribed_to_the_end(ai_team, fake_ai):
+    # 90 minutes = two long chunks. The second comes back empty (a break), is re-cut into 15-minute chunks, and the
+    # silent one among them no longer fails the recording.
+    await _use_stt_model(ai_team, fake_ai, GROK)
+    ai_team.settings.segment_seconds = 900
+    await ai_team.settings.save()
+    recording = await ai_team.recording()
+    segmenter = FakeSegmenter(duration_ms=5_400_000)
+    fake_ai.stt_replies = [
+        _stt(('Начало.', 1.0, 2.0), speakers=[0]),
+        {'text': ''},
+        _stt(('После перерыва.', 1.0, 2.0), speakers=[0]),
+        {'text': ''},
+        {'text': ''},
+        {'text': ''},
+        _stt(('Итоги.', 1.0, 2.0), speakers=[0]),
+    ]
+
+    await ai_team.processor(segmenter).process(recording.id)
+
+    stored = await Recording.get(id=recording.id)
+    assert stored.status == RecordingStatus.TRANSCRIBED
+    assert stored.error_code is None
+    assert [segment['text'] for segment in stored.transcript_segments] == ['Начало.', 'После перерыва.', 'Итоги.']
+    assert (stored.segments_done, stored.segments_total) == (2, 2)
+    # Transcribed, so the summaries follow.
+    assert await RecordingResult.filter(recording_id=recording.id).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_speech_to_text_model_missing_from_the_catalog_is_not_sent_to_chat(ai_team, fake_ai):
+    # The catalog lost the speech-to-text listing: the model id still routes it to `/audio/transcriptions`.
+    ai_team.settings.transcription_default_model = GROK
+    await ai_team.settings.save()
+    recording = await ai_team.recording()
+    fake_ai.stt_replies = [_stt(('Речь.', 1.0, 2.0), speakers=[0])]
+
+    await ai_team.processor(FakeSegmenter(duration_ms=180_000)).process(recording.id)
+
+    stored = await Recording.get(id=recording.id)
+    assert stored.status == RecordingStatus.TRANSCRIBED
+    assert len(fake_ai.stt_requests) == 1
+    assert fake_ai.audio_requests == []
 
 
 @pytest.mark.asyncio

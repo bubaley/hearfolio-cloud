@@ -239,3 +239,40 @@ async def test_long_chunk_does_not_fall_back_on_auth_errors(tmp_path):
         await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 2_000_000))
     assert raised.value.code == AIErrorCode.AUTH
     assert len(provider.calls('/audio/transcriptions')) == 1
+
+
+@pytest.mark.asyncio
+async def test_speech_to_text_model_hearing_no_speech_keeps_the_chunk_as_silence(tmp_path):
+    # A break in a meeting: the whole chunk and both halves come back empty; one request each, no paid retries.
+    provider = FakeProvider().add('/audio/transcriptions', httpx2.Response(200, json={'text': ''}))
+    segmenter = FakeSegmenter()
+    engine = make_engine(provider, segmenter, mode=TranscriptionMode.TRANSCRIPTION)
+    assert await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000)) == []
+    assert segmenter.cuts == [(0, 300_000), (0, 150_000), (150_000, 300_000)]
+    assert len(provider.calls('/audio/transcriptions')) == 3
+
+
+@pytest.mark.asyncio
+async def test_speech_to_text_empty_half_is_silence_and_the_other_half_keeps_its_text(tmp_path):
+    provider = FakeProvider().add(
+        '/audio/transcriptions',
+        httpx2.Response(200, json={'text': ' '}),
+        httpx2.Response(200, json={'text': ''}),
+        httpx2.Response(200, json={'text': 'Вернулись к обсуждению.'}),
+    )
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    phrases = await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000))
+    assert phrases == [Phrase(150_000, 300_000, 'Вернулись к обсуждению.')]
+
+
+@pytest.mark.asyncio
+async def test_empty_chat_answers_still_fail_the_segment(tmp_path):
+    # Chat models are told to answer a no-speech marker, so an empty answer is a failure, not silence.
+    provider = FakeProvider().add('/chat/completions', chat_reply(''))
+    with pytest.raises(TranscriptionError) as raised:
+        await make_engine(provider, FakeSegmenter()).transcribe_range(
+            tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000)
+        )
+    assert raised.value.code == AIErrorCode.EMPTY
+    # The failed half is reported, not the whole chunk.
+    assert (raised.value.segment.start_ms, raised.value.segment.end_ms) == (0, 150_000)

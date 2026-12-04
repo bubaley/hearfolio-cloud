@@ -95,6 +95,34 @@ async def test_key_is_redacted_from_error_detail():
 
 
 @pytest.mark.asyncio
+async def test_refusals_show_the_provider_reason_without_the_raw_upstream_payload():
+    body = {
+        'error': {
+            'code': 400,
+            'message': f'Model x-ai/grok-stt-2.0 does not support chat completions {KEY}',
+            'metadata': {'raw': '{"secret": "upstream internals"}'},
+        }
+    }
+    provider = FakeProvider().add('/chat/completions', httpx2.Response(400, json=body))
+    async with make_client(provider) as client:
+        with pytest.raises(AIProviderError) as raised:
+            await client.chat(model='m', messages=[])
+    error = raised.value
+    assert error.code == AIErrorCode.BAD_REQUEST
+    assert error.public_message == (
+        'OpenRouter не принял запрос: проверьте выбранную модель. '
+        'Ответ провайдера: «Model x-ai/grok-stt-2.0 does not support chat completions [redacted]»'
+    )
+    assert 'upstream internals' in error.detail
+    # Transient failures keep the plain message: the provider's words would not help users there.
+    assert AIProviderError(AIErrorCode.SERVER, reason='upstream died').public_message == (
+        'Сервис модели временно недоступен, попробуйте позже'
+    )
+    long = AIProviderError(AIErrorCode.BAD_REQUEST, reason='x' * 500).public_message
+    assert long.endswith('x…»') and len(long) < 300
+
+
+@pytest.mark.asyncio
 async def test_provider_error_inside_200_is_an_error():
     provider = FakeProvider().add(
         '/chat/completions', httpx2.Response(200, json={'error': {'code': 502, 'message': 'upstream died'}})

@@ -74,6 +74,18 @@ RETRYABLE_CODES = frozenset(
     }
 )
 
+# Codes whose cause only the provider's own wording explains (which model, which parameter): users see that wording.
+EXPLAINED_CODES = frozenset(
+    {
+        AIErrorCode.BAD_REQUEST,
+        AIErrorCode.FORBIDDEN,
+        AIErrorCode.MODEL_UNAVAILABLE,
+        AIErrorCode.TOO_LARGE,
+        AIErrorCode.CONTENT_FILTER,
+    }
+)
+MAX_REASON_CHARS = 200
+
 
 class AIProviderError(Exception):
     """A provider failure with a stable code and a Russian message safe to show users (never raw provider JSON)."""
@@ -86,6 +98,7 @@ class AIProviderError(Exception):
         status_code: int | None = None,
         detail: str = '',
         retry_after: float | None = None,
+        reason: str = '',
     ):
         self.code = code
         self.message = message or ERROR_MESSAGES[code]
@@ -93,11 +106,23 @@ class AIProviderError(Exception):
         # Redacted provider text for logs only.
         self.detail = detail
         self.retry_after = retry_after
+        # The provider's own (redacted) error message, without status or raw upstream payload.
+        self.reason = reason
         super().__init__(self.message)
 
     @property
     def retryable(self) -> bool:
         return self.code in RETRYABLE_CODES
+
+    @property
+    def public_message(self) -> str:
+        """`message`, plus the provider's reason for refusals that only it can explain (shown to users)."""
+        reason = ' '.join(self.reason.split())
+        if self.code not in EXPLAINED_CODES or not reason:
+            return self.message
+        if len(reason) > MAX_REASON_CHARS:
+            reason = reason[: MAX_REASON_CHARS - 1].rstrip() + '…'
+        return f'{self.message}. Ответ провайдера: «{reason}»'
 
 
 @dataclass
@@ -414,6 +439,7 @@ class OpenRouterClient:
 
     def _http_error(self, status: int, body: bytes, retry_after: str | None) -> AIProviderError:
         detail = self._redact(self._error_text(body))
+        reason = self._redact(self._error_text(body, raw=False))
         lowered = detail.lower()
         if status == 401:
             code = AIErrorCode.AUTH
@@ -440,7 +466,11 @@ class OpenRouterClient:
         else:
             code = AIErrorCode.BAD_REQUEST
         return AIProviderError(
-            code, status_code=status, detail=f'HTTP {status}: {detail}', retry_after=self._retry_after(retry_after)
+            code,
+            status_code=status,
+            detail=f'HTTP {status}: {detail}',
+            retry_after=self._retry_after(retry_after),
+            reason=reason,
         )
 
     @staticmethod
@@ -453,19 +483,20 @@ class OpenRouterClient:
             return None
 
     @staticmethod
-    def _error_text(body: bytes) -> str:
+    def _error_text(body: bytes, *, raw: bool = True) -> str:
+        """The provider's error message; with `raw`, also the upstream payload OpenRouter attaches (logs only)."""
         try:
             payload = json.loads(body)
         except ValueError:
-            return body[:300].decode('utf-8', 'replace')
+            return body[:300].decode('utf-8', 'replace') if raw else ''
         error = payload.get('error') if isinstance(payload, dict) else None
         if isinstance(error, dict):
             parts = [str(error.get('message') or '')]
             metadata = error.get('metadata')
-            if isinstance(metadata, dict) and metadata.get('raw'):
+            if raw and isinstance(metadata, dict) and metadata.get('raw'):
                 parts.append(str(metadata['raw']))
             return ' | '.join(part for part in parts if part)[:500]
-        return str(error or payload)[:300]
+        return str(error or payload)[:300] if raw else ''
 
     def _redact(self, text: str) -> str:
         return text.replace(self._api_key, '[redacted]') if self._api_key else text

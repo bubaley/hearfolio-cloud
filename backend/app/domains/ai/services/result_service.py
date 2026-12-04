@@ -220,7 +220,7 @@ class ResultService:
             logger.warning('Result {} failed: {} {}', result.id, error.code, error.detail)
             result.status = ResultStatus.FAILED
             result.error_code = str(error.code)
-            result.error_message = error.message
+            result.error_message = error.public_message
         except Exception:
             logger.exception('Result {} failed unexpectedly', result.id)
             result.status = ResultStatus.FAILED

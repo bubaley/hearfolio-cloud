@@ -1,5 +1,6 @@
 import hashlib
 import json
+import re
 import time
 from typing import Any, ClassVar
 
@@ -14,6 +15,16 @@ from app.domains.ai.services.organization_settings_service import OrganizationSe
 from app.domains.ai.services.transcription_engine import TranscriptionMode
 
 MAX_RESULTS = 300
+# A catalog without the `output_modalities=transcription` listing (that request failed) lacks the speech-to-text
+# models; it is cached only briefly so the next transcription sees the full catalog.
+PARTIAL_CATALOG_CACHE_SECONDS = 60
+# Ids of dedicated speech-to-text models (`x-ai/grok-stt-2.0`, `openai/whisper-1`, `fish-audio/transcribe-1-pro`):
+# the guess when the catalog cannot say.
+_SPEECH_TO_TEXT_ID = re.compile(r'(^|[/._-])(stt|asr|whisper|transcribe|transcription|speech-to-text)([/._-]|$)')
+
+
+def looks_like_speech_to_text(model_id: str) -> bool:
+    return bool(_SPEECH_TO_TEXT_ID.search(model_id.casefold()))
 
 
 def _modalities(item: dict[str, Any], key: str) -> list[str]:
@@ -53,14 +64,22 @@ class ModelCatalogService:
 
     @classmethod
     async def transcription_mode(cls, settings: OrganizationSettings, model_id: str) -> TranscriptionMode:
-        """`/audio/transcriptions` for models that only output transcriptions, chat with `input_audio` otherwise."""
+        """
+        `/audio/transcriptions` for models that only output transcriptions, chat with `input_audio` otherwise. When the
+        catalog is unavailable or lacks the model, the model id decides: sending a speech-to-text model to chat
+        completions only earns a 400, so a wrong guess there costs a whole recording.
+        """
         try:
             catalog = await cls.catalog(settings)
         except Exception as e:
-            logger.warning('Model catalog unavailable, assuming chat transcription for {}: {}', model_id, e)
-            return TranscriptionMode.CHAT
+            catalog = []
+            logger.warning('Model catalog unavailable, guessing the transcription mode of {}: {}', model_id, e)
         item = next((item for item in catalog if item['id'] == model_id), None)
-        if item and 'transcription' in item['output_modalities'] and 'text' not in item['output_modalities']:
+        if item is None:
+            mode = TranscriptionMode.TRANSCRIPTION if looks_like_speech_to_text(model_id) else TranscriptionMode.CHAT
+            logger.info('Model {} is not in the catalog, transcribing it through {}', model_id, mode)
+            return mode
+        if 'transcription' in item['output_modalities'] and 'text' not in item['output_modalities']:
             return TranscriptionMode.TRANSCRIPTION
         return TranscriptionMode.CHAT
 
@@ -79,20 +98,24 @@ class ModelCatalogService:
         if cached is not None:
             return cached
         async with OrganizationSettingsService.build_client(settings, max_attempts=2) as client:
-            catalog = await cls._fetch(client)
-        await cls._cache_set(cache_key, catalog)
+            catalog, complete = await cls._fetch(client)
+        await cls._cache_set(cache_key, catalog, None if complete else PARTIAL_CATALOG_CACHE_SECONDS)
         return catalog
 
     @classmethod
-    async def _fetch(cls, client: OpenRouterClient) -> list[dict[str, Any]]:
+    async def _fetch(cls, client: OpenRouterClient) -> tuple[list[dict[str, Any]], bool]:
+        """The merged catalog and whether the speech-to-text listing made it in."""
         merged: dict[str, dict[str, Any]] = {}
+        complete = True
         for output in (None, 'transcription'):
             try:
                 items = await client.list_models(output_modalities=output)
-            except Exception:
+            except Exception as e:
                 if output is None:
                     raise
-                # Not every compatible API supports the modality filter.
+                # Not every compatible API supports the modality filter; on OpenRouter this is a transient failure.
+                logger.warning('Speech-to-text model listing failed: {}', e)
+                complete = False
                 continue
             for raw in items:
                 item = cls._normalize(raw)
@@ -103,7 +126,7 @@ class ModelCatalogService:
                         existing[key] = list(dict.fromkeys([*existing[key], *item[key]]))
                 else:
                     merged[item['id']] = item
-        return list(merged.values())
+        return list(merged.values()), complete
 
     @staticmethod
     def _normalize(raw: dict[str, Any]) -> dict[str, Any] | None:
@@ -155,8 +178,8 @@ class ModelCatalogService:
         return None
 
     @classmethod
-    async def _cache_set(cls, key: str, catalog: list[dict[str, Any]]) -> None:
-        ttl = app_settings.ai_models_cache_seconds
+    async def _cache_set(cls, key: str, catalog: list[dict[str, Any]], ttl: int | None = None) -> None:
+        ttl = min(ttl, app_settings.ai_models_cache_seconds) if ttl else app_settings.ai_models_cache_seconds
         if cls._use_redis():
             try:
                 await get_redis().set(key, json.dumps(catalog), ex=ttl)

@@ -313,6 +313,21 @@ class RecordingService:
         return recording
 
     @classmethod
+    async def queue_processing(cls, recording: Recording) -> Recording:
+        """
+        A retry was asked for: `status=queued` and the error cleared right away, so every client shows the request
+        was taken before the worker gets to it. Finished segments stay and the run resumes after them.
+        """
+        if recording.status == RecordingStatus.QUEUED and not recording.error_code:
+            return recording
+        recording.status = RecordingStatus.QUEUED
+        recording.error_code = None
+        recording.error_message = None
+        await cls._save(recording, 'status', 'error_code', 'error_message')
+        await LibraryRealtime.recording_updated(recording)
+        return recording
+
+    @classmethod
     async def start_transcription(
         cls, recording: Recording, *, model: str | None, segments_total: int, language: str | None = None
     ) -> Recording:

@@ -5,6 +5,7 @@ from app.domains.ai.schemas import RetranscribeSchema
 from app.domains.ai.services.organization_settings_service import OrganizationSettingsService
 from app.domains.ai.services.task_kicker import PROCESS_RECORDING_TASK, AITaskKicker
 from app.domains.library.models import Recording, RecordingStatus, UploadState
+from app.domains.library.services.recording_service import RecordingService
 from app.domains.organization.models import Organization
 
 
@@ -22,6 +23,8 @@ class ProcessingRequestService:
         cls.require_audio(recording)
         if recording.status not in (RecordingStatus.FAILED, RecordingStatus.QUEUED):
             raise AppException.from_attrs(ErrorCode.CONFLICT, 'Повторять нечего: запись уже обработана или в работе')
+        # Queued before the kick: a fast worker's `transcribing` must not be overwritten by it.
+        await RecordingService.queue_processing(recording)
         await AITaskKicker.kick(PROCESS_RECORDING_TASK, str(recording.id), force=True)
         return recording
 

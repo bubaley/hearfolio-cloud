@@ -93,7 +93,10 @@ class TranscriptionEngine:
     identify ranges within one plan, so `skip` must come from the same `segments` list.
 
     Each request becomes timed phrases (`build_phrases`): word/segment timestamps and speakers when the model returns
-    them, one phrase for the request otherwise. With `fallback_plan` (long chunks for diarizing models) a chunk gets
+    them, one phrase for the request otherwise. A speech-to-text model answers an empty `text` where it hears no
+    speech (a break, music, room noise above the silence threshold): once that holds through the retries and for both
+    halves, the chunk counts as silent instead of failing the whole recording. Chat models get an explicit no-speech
+    marker in the prompt, so an empty chat answer stays an error. With `fallback_plan` (long chunks for diarizing models) a chunk gets
     one attempt; a timeout, size or transient failure re-cuts it into normal chunks instead of retrying it whole.
     """
 
@@ -155,7 +158,7 @@ class TranscriptionEngine:
             return await self._request(chunk.read_bytes(), segment)
         except AIProviderError as error:
             if not error.retryable and error.code != AIErrorCode.TOO_LARGE:
-                raise TranscriptionError(segment, error.code, error.message) from error
+                raise TranscriptionError(segment, error.code, error.public_message) from error
             parts = await self.fallback_plan(segment)
             logger.warning(
                 'Long segment {} [{}-{} ms] failed ({}): {}; transcribing it as {} chunks',
@@ -183,8 +186,10 @@ class TranscriptionEngine:
             try:
                 return await self._with_retries(chunk, segment)
             except AIProviderError as error:
+                if segment.duration_ms < MIN_SPLIT_MS * 2 and self._no_speech(error, segment):
+                    return []
                 if not error.retryable or segment.duration_ms < MIN_SPLIT_MS * 2:
-                    raise TranscriptionError(segment, error.code, error.message) from error
+                    raise TranscriptionError(segment, error.code, error.public_message) from error
                 logger.warning('Segment {} failed ({}), retrying as two halves', segment.index, error.code)
             middle = segment.start_ms + segment.duration_ms // 2
             phrases: list[Phrase] = []
@@ -196,12 +201,30 @@ class TranscriptionEngine:
                         continue
                     phrases += await self._with_retries(half_chunk, half)
                 except AIProviderError as error:
-                    raise TranscriptionError(segment, error.code, error.message) from error
+                    if self._no_speech(error, half):
+                        continue
+                    raise TranscriptionError(half, error.code, error.public_message) from error
                 finally:
                     half_chunk.unlink(missing_ok=True)
             return phrases
         finally:
             chunk.unlink(missing_ok=True)
+
+    def _empty_transcription(self, error: AIProviderError) -> bool:
+        return self.mode == TranscriptionMode.TRANSCRIPTION and error.code == AIErrorCode.EMPTY
+
+    def _no_speech(self, error: AIProviderError, segment: SegmentRange) -> bool:
+        """A speech-to-text model answered empty text for this range again: it hears no speech there."""
+        if not self._empty_transcription(error):
+            return False
+        logger.warning(
+            'Segment {} [{}-{} ms]: {} heard no speech, kept as silence',
+            segment.index,
+            segment.start_ms,
+            segment.end_ms,
+            self.model,
+        )
+        return True
 
     async def _with_retries(self, chunk: Path, segment: SegmentRange) -> list[Phrase]:
         audio = chunk.read_bytes()
@@ -209,7 +232,9 @@ class TranscriptionEngine:
             try:
                 return await self._request(audio, segment)
             except AIProviderError as error:
-                if not error.retryable or attempt >= self.attempts:
+                # An empty speech-to-text answer is not a glitch worth paying for again on the same cut: the halves
+                # (a different cut) are the second opinion.
+                if not error.retryable or attempt >= self.attempts or self._empty_transcription(error):
                     raise
                 delay = min(self.backoff_seconds * (2 ** (attempt - 1)), 60.0)
                 if error.retry_after is not None:

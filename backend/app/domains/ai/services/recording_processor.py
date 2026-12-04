@@ -72,6 +72,18 @@ async def download_from_s3(recording: Recording, target: Path) -> None:
         raise ProcessingFailure(AIErrorCode.STORAGE, 'Не удалось получить аудио из хранилища') from e
 
 
+def clock(ms: int) -> str:
+    """`41:47`, `1:23:05`: a position in the recording as users see it in the player."""
+    minutes, seconds = divmod(max(ms, 0) // 1000, 60)
+    hours, minutes = divmod(minutes, 60)
+    return f'{hours}:{minutes:02d}:{seconds:02d}' if hours else f'{minutes}:{seconds:02d}'
+
+
+def with_fragment(message: str, segment: SegmentRange) -> str:
+    """The failure message with the part of the audio it happened on; finished parts before it are kept."""
+    return f'{message} (фрагмент {clock(segment.start_ms)}–{clock(segment.end_ms)})'
+
+
 def _segment_dicts(segments: list[Any]) -> list[dict[str, Any]]:
     return [segment for segment in segments or [] if isinstance(segment, dict)]
 
@@ -322,9 +334,9 @@ class RecordingProcessor:
                     )
                     await engine.transcribe(source, work_dir, segments=segments, on_segment=counted)
             except TranscriptionError as error:
-                raise ProcessingFailure(error.code, error.message) from error
+                raise ProcessingFailure(error.code, with_fragment(error.message, error.segment)) from error
             except AIProviderError as error:
-                raise ProcessingFailure(error.code, error.message) from error
+                raise ProcessingFailure(error.code, error.public_message) from error
             except AudioProcessingError as error:
                 logger.warning('Audio processing of {} failed: {}', recording.id, error.detail)
                 raise ProcessingFailure(AIErrorCode.AUDIO, error.message) from error

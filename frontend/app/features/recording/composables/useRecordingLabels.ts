@@ -99,8 +99,8 @@ const EVENT_LABELS: Record<RecordingEventKind, { label: string; icon: Component 
 
 export const getEventLabel = (kind: RecordingEventKind) => EVENT_LABELS[kind] ?? { label: kind, icon: CirclePlus }
 
-// Stable `error_code` values of recordings and summaries (docs/product.md → API contract); unknown codes fall back to
-// the server's Russian `error_message`.
+// Stable `error_code` values of recordings and summaries (docs/product.md → API contract). The server's Russian
+// `error_message` wins: it names the failed fragment and the provider's own reason; these cover a missing message.
 const PROCESSING_ERRORS: Record<string, string> = {
   not_configured: 'AI не настроен: администратору нужно добавить ключ OpenRouter и модели в «AI и модели»',
   auth: 'Ключ OpenRouter не подошёл — проверьте его в «AI и модели»',
@@ -124,7 +124,7 @@ const PROCESSING_ERRORS: Record<string, string> = {
 }
 
 export const processingErrorText = (code: string | null | undefined, message: string | null | undefined) =>
-  (code && PROCESSING_ERRORS[code]) || message || ''
+  message?.trim() || (code && PROCESSING_ERRORS[code]) || ''
 
 export const recordingTitle = (recording: Pick<Recording, 'title' | 'status'>) =>
   recording.title.trim() || (isProcessing(recording.status) ? 'Новая запись' : 'Без названия')

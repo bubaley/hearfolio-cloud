@@ -1,10 +1,16 @@
 from collections.abc import Iterator
+from types import SimpleNamespace
 
 import httpx2
 import pytest
 
 from app.domains.ai.models import OrganizationSettings, SummaryTemplate
-from app.domains.ai.services.model_catalog_service import ModelCatalogService
+from app.domains.ai.services import model_catalog_service
+from app.domains.ai.services.model_catalog_service import (
+    PARTIAL_CATALOG_CACHE_SECONDS,
+    ModelCatalogService,
+    looks_like_speech_to_text,
+)
 from app.domains.ai.services.openrouter_client import OpenRouterClient
 from app.domains.ai.services.organization_settings_service import OrganizationSettingsService
 from app.domains.ai.services.transcription_engine import TranscriptionMode
@@ -285,6 +291,42 @@ async def test_model_catalog_is_filtered_searched_and_cached(api_client, auth_he
         == TranscriptionMode.TRANSCRIPTION
     )
     assert await ModelCatalogService.transcription_mode(settings, 'google/gemini-2.5-flash') == TranscriptionMode.CHAT
+
+
+@pytest.mark.asyncio
+async def test_speech_to_text_listing_failure_is_cached_briefly_and_the_model_id_decides(
+    api_client, auth_headers, team, provider, monkeypatch
+):
+    organization, admin, _ = team
+    await api_client.patch(
+        '/api/v1/ai-settings/current',
+        headers=await auth_headers(admin, organization),
+        json={'openrouter_api_key': SECRET},
+    )
+    settings = await OrganizationSettings.get(organization_id=organization.id)
+
+    def models(request: httpx2.Request) -> httpx2.Response:
+        if request.url.params.get('output_modalities') == 'transcription':
+            return error_reply(503, 'listing down')
+        return httpx2.Response(200, json=CATALOG)
+
+    provider.routes['/models'] = [models]
+    monkeypatch.setattr(model_catalog_service, 'time', SimpleNamespace(monotonic=lambda: 1000.0))
+    assert (
+        await ModelCatalogService.transcription_mode(settings, 'x-ai/grok-stt-2.0') == TranscriptionMode.TRANSCRIPTION
+    )
+    assert await ModelCatalogService.transcription_mode(settings, 'google/gemini-2.5-flash') == TranscriptionMode.CHAT
+    assert await ModelCatalogService.transcription_mode(settings, 'some/unknown-model') == TranscriptionMode.CHAT
+    # The partial catalog expires within a minute instead of the usual cache time.
+    [(expires, _)] = ModelCatalogService._memory.values()
+    assert expires == 1000.0 + PARTIAL_CATALOG_CACHE_SECONDS
+
+
+def test_speech_to_text_ids_are_recognized():
+    for model in ('x-ai/grok-stt-2.0', 'openai/whisper-1', 'fish-audio/transcribe-1-pro', 'openai/gpt-4o-transcribe'):
+        assert looks_like_speech_to_text(model), model
+    for model in ('google/gemini-2.5-flash', 'openai/gpt-4o-audio-preview', 'acme/firstt-model'):
+        assert not looks_like_speech_to_text(model), model
 
 
 @pytest.mark.asyncio
