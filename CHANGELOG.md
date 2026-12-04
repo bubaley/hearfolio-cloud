@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 It is generated from conventional commits by the release job; do not edit it by hand.
 
+## [0.11.0] - 2026-12-04
+
+### Features
+- **ai:** mark unrecognized fragments instead of dropping them silently (1e4e3ac)
 ## [0.10.1] - 2026-12-04
 
 ### Bug fixes
