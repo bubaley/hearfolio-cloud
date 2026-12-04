@@ -446,9 +446,9 @@ async def test_resume_continues_after_the_last_saved_chunk_not_its_last_phrase(a
 
 
 @pytest.mark.asyncio
-async def test_two_hour_meeting_with_a_break_is_transcribed_to_the_end(ai_team, fake_ai):
-    # 90 minutes = two long chunks. The second comes back empty (a break), is re-cut into 15-minute chunks, and the
-    # silent one among them no longer fails the recording.
+async def test_two_hour_meeting_with_a_break_is_transcribed_to_the_end_with_the_gap_marked(ai_team, fake_ai):
+    # 90 minutes = two long chunks. The second comes back empty, is re-cut into 15-minute chunks, and the one Grok
+    # still answers with nothing is kept as a gap to check by ear instead of failing the recording.
     await _use_stt_model(ai_team, fake_ai, GROK)
     ai_team.settings.segment_seconds = 900
     await ai_team.settings.save()
@@ -469,10 +469,43 @@ async def test_two_hour_meeting_with_a_break_is_transcribed_to_the_end(ai_team, 
     stored = await Recording.get(id=recording.id)
     assert stored.status == RecordingStatus.TRANSCRIBED
     assert stored.error_code is None
-    assert [segment['text'] for segment in stored.transcript_segments] == ['Начало.', 'После перерыва.', 'Итоги.']
+    gap = {'start_ms': 3_600_000, 'end_ms': 4_500_000, 'text': '', 'unrecognized': True}
+    assert [{k: v for k, v in s.items() if k in gap} for s in stored.transcript_segments][2] == gap
+    assert stored.transcript_text == 'Начало.\nПосле перерыва.\nИтоги.'
     assert (stored.segments_done, stored.segments_total) == (2, 2)
+    # Clients see the gap; ordinary segments do not grow the flag.
+    detail = await RecordingPresenter.detail(stored, ai_team.author)
+    assert detail.transcript_segments is not None
+    dumped = [segment.model_dump() for segment in detail.transcript_segments]
+    assert {k: v for k, v in dumped[2].items() if v is not None} == gap
+    assert 'unrecognized' not in dumped[0]
     # Transcribed, so the summaries follow.
     assert await RecordingResult.filter(recording_id=recording.id).count() == 1
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_recognizes_nothing_fails_and_the_retry_starts_clean(ai_team, fake_ai):
+    await _use_stt_model(ai_team, fake_ai, GROK)
+    recording = await ai_team.recording()
+    segmenter = FakeSegmenter(duration_ms=180_000)
+    fake_ai.stt_replies = [{'text': ''} for _ in range(20)]
+
+    await ai_team.processor(segmenter).process(recording.id)
+
+    failed = await Recording.get(id=recording.id)
+    assert failed.status == RecordingStatus.FAILED
+    assert failed.error_code == 'empty'
+    assert (failed.error_message or '').startswith('Модель не распознала речь в записи')
+    # The empty chunk proves nothing: «Повторить» (maybe with another default model) asks for it again.
+    assert (failed.transcript_segments, failed.transcript_text, failed.segments_done) == ([], '', 0)
+
+    # One long chunk, empty, then 3 normal chunks: the run stopped after the second gap.
+    assert len(fake_ai.stt_requests) == 1 + 3 + 3
+    fake_ai.stt_replies = [_stt(('Теперь слышно.', 1.0, 2.0), speakers=[0])]
+    await ai_team.processor(segmenter).process(recording.id, force=True)
+    stored = await Recording.get(id=recording.id)
+    assert stored.status == RecordingStatus.TRANSCRIBED
+    assert stored.transcript_text == 'Теперь слышно.'
 
 
 @pytest.mark.asyncio

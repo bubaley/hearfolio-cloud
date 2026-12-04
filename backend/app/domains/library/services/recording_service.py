@@ -399,6 +399,23 @@ class RecordingService:
         return recording
 
     @classmethod
+    async def discard_transcript(cls, recording: Recording) -> Recording:
+        """
+        Drop saved chunks that hold no text (only silence and unrecognized gaps), so the next attempt — often with
+        another model — asks for them again. A transcript with any text is kept.
+        """
+        segments = list(recording.transcript_segments or [])
+        if any(str(segment.get('text', '')).strip() for segment in segments if isinstance(segment, dict)):
+            return recording
+        recording.transcript_segments = []
+        recording.transcript_text = ''
+        recording.segments_done = 0
+        recording.progress = 0
+        await cls._save(recording, 'transcript_segments', 'transcript_text', 'segments_done', 'progress')
+        await LibraryRealtime.recording_updated(recording)
+        return recording
+
+    @classmethod
     async def add_speaker_names(cls, recording: Recording, names: dict[str, str]) -> Recording:
         """Names found by the AI for speakers nobody has named yet (a user's name always wins)."""
         current = dict(recording.speaker_names or {})

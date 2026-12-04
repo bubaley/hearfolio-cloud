@@ -30,7 +30,16 @@
             class="text-xs font-medium text-muted-foreground"
             >{{ speakerHeading(visibleSegments, names, index) }}</span
           >
-          <span class="text-[0.95rem] leading-relaxed break-words">{{ segment.text }}</span>
+          <span
+            v-if="segment.unrecognized"
+            class="text-sm leading-relaxed text-muted-foreground italic"
+            >Не распознано {{ formatClock(segment.start_ms) }}–{{ formatClock(segment.end_ms) }}</span
+          >
+          <span
+            v-else
+            class="text-[0.95rem] leading-relaxed break-words"
+            >{{ segment.text }}</span
+          >
         </span>
       </component>
     </li>
@@ -68,7 +77,7 @@ const props = defineProps<{
 }>()
 const emit = defineEmits<{ seek: [ms: number] }>()
 
-// Paragraphs of one speaker; silent chunks (empty segments) are dropped.
+// Paragraphs of one speaker; silent chunks (empty segments) are dropped, unrecognized gaps stay as rows.
 const visibleSegments = computed(() => transcriptParagraphs(props.segments))
 const names = computed(() => namesOf(visibleSegments.value, props.speakerNames))
 const activeIndex = computed(() => {

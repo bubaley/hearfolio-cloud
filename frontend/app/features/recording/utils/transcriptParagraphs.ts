@@ -1,24 +1,36 @@
 /**
  * Stored transcript segments shown as paragraphs: one speaker's continuous speech reads as one text. The server and
  * the app already build paragraphs with these rules (`ai/utils/transcript_phrases.py`, app `phrases.rs`); this joins
- * segments saved before that, which were single sentences. Applying it to paragraphs changes nothing.
+ * segments saved before that, which were single sentences. Applying it to paragraphs changes nothing. Unrecognized
+ * gaps (`unrecognized: true`, audible audio the model answered with no text) stay as rows of their own and end the
+ * paragraph before them.
  */
 const SENTENCE_PAUSE_MS = 2000
 const HARD_PAUSE_MS = 4000
 const MAX_PARAGRAPH_MS = 90_000
 const SENTENCE_END = /[.?!…]["'»”)\]]*$/
 
-type Segment = { start_ms: number; end_ms: number; text: string; speaker?: string | null }
+type Segment = {
+  start_ms: number
+  end_ms: number
+  text: string
+  speaker?: string | null
+  unrecognized?: boolean | null
+}
 
 const endsSentence = (text: string) => SENTENCE_END.test(text.trimEnd())
 
 export const transcriptParagraphs = <T extends Segment>(segments: readonly T[]): T[] => {
   const result: T[] = []
   for (const segment of segments) {
+    if (segment.unrecognized) {
+      result.push({ ...segment, text: '' })
+      continue
+    }
     const text = segment.text.trim()
     if (!text) continue
     const previous = result.at(-1)
-    if (previous) {
+    if (previous && !previous.unrecognized) {
       const pause = segment.start_ms - previous.end_ms
       const sameSpeaker = (previous.speaker ?? null) === (segment.speaker ?? null)
       const startsNew =
@@ -71,3 +83,6 @@ export const transcriptPlainLines = (segments: readonly Segment[], named?: Speak
     return name ? `${name}: ${segment.text}` : segment.text
   })
 }
+
+/** How many stretches of audible audio the model returned no text for. */
+export const unrecognizedCount = (segments: readonly Segment[]) => segments.filter((s) => s.unrecognized).length

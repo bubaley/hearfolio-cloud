@@ -4,6 +4,7 @@ import {
   speakerNames,
   transcriptParagraphs,
   transcriptPlainLines,
+  unrecognizedCount,
 } from '~/features/recording/utils/transcriptParagraphs'
 
 const seg = (start: number, end: number, text: string, speaker?: string | null) => ({
@@ -88,5 +89,24 @@ describe('stored speaker names', () => {
     expect(transcriptPlainLines(segments, named)).toEqual(['Спикер 1: Привет.', 'Аня: Да.', 'Спикер 1: Ок.'])
     // A blank stored name falls back to the number.
     expect(speakerNames(segments, { '0:0': '  ' }).get('0:0')).toBe('Спикер 2')
+  })
+})
+
+describe('unrecognized gaps', () => {
+  const gap = (start: number, end: number) => ({ ...seg(start, end, ''), unrecognized: true })
+
+  it('stay as rows of their own and are never joined with speech', () => {
+    const result = transcriptParagraphs([
+      seg(0, 5, 'До перерыва'),
+      gap(5, 600),
+      seg(600, 603, 'и после'),
+      seg(603, 605, ''),
+    ])
+    expect(result.map((s) => [s.start_ms / 1000, s.end_ms / 1000, s.text, Boolean(s.unrecognized)])).toEqual([
+      [0, 5, 'До перерыва', false],
+      [5, 600, '', true],
+      [600, 603, 'и после', false],
+    ])
+    expect(unrecognizedCount(result)).toBe(1)
   })
 })

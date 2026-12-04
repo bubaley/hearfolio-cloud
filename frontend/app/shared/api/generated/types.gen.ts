@@ -2534,7 +2534,8 @@ export type TitleSource = 'auto' | 'user'
  *
  * One phrase of a transcript. `speaker` is set when the model told speakers apart: an opaque label, equal labels
  * mean the same speaker. A label is scoped to one transcription request (`<request start ms>:<provider id>`), so
- * labels from different requests never claim to be the same person.
+ * labels from different requests never claim to be the same person. `unrecognized: true` marks a gap: audible audio
+ * the model answered with no text (empty `text`), for users to check by ear; absent otherwise.
  */
 export type TranscriptSegmentSchema = {
   /**
@@ -2553,6 +2554,10 @@ export type TranscriptSegmentSchema = {
    * Speaker
    */
   speaker?: string | null
+  /**
+   * Unrecognized
+   */
+  unrecognized?: boolean | null
 }
 
 /**

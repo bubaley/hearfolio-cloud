@@ -20185,6 +20185,17 @@
               }
             ],
             "title": "Speaker"
+          },
+          "unrecognized": {
+            "anyOf": [
+              {
+                "type": "boolean"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "Unrecognized"
           }
         },
         "type": "object",
@@ -20194,7 +20205,7 @@
           "text"
         ],
         "title": "TranscriptSegmentSchema",
-        "description": "One phrase of a transcript. `speaker` is set when the model told speakers apart: an opaque label, equal labels\nmean the same speaker. A label is scoped to one transcription request (`<request start ms>:<provider id>`), so\nlabels from different requests never claim to be the same person."
+        "description": "One phrase of a transcript. `speaker` is set when the model told speakers apart: an opaque label, equal labels\nmean the same speaker. A label is scoped to one transcription request (`<request start ms>:<provider id>`), so\nlabels from different requests never claim to be the same person. `unrecognized: true` marks a gap: audible audio\nthe model answered with no text (empty `text`), for users to check by ear; absent otherwise."
       },
       "UploadCompleteSchema": {
         "properties": {

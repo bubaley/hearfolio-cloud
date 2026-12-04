@@ -49,12 +49,16 @@ class TimedSegment:
 
 @dataclass(frozen=True)
 class Phrase:
-    """A transcript segment with absolute times (ms from the start of the recording)."""
+    """
+    A transcript segment with absolute times (ms from the start of the recording). `unrecognized`: audible audio the
+    model answered with no text, kept as a gap for users to check by ear (empty `text`).
+    """
 
     start_ms: int
     end_ms: int
     text: str
     speaker: str | None = None
+    unrecognized: bool = False
 
 
 # ----- parsing -----

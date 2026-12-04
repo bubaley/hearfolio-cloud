@@ -156,13 +156,16 @@ class TranscriptSegmentSchema(BaseSchema):
     """
     One phrase of a transcript. `speaker` is set when the model told speakers apart: an opaque label, equal labels
     mean the same speaker. A label is scoped to one transcription request (`<request start ms>:<provider id>`), so
-    labels from different requests never claim to be the same person.
+    labels from different requests never claim to be the same person. `unrecognized: true` marks a gap: audible audio
+    the model answered with no text (empty `text`), for users to check by ear; absent otherwise.
     """
 
     start_ms: int = Field(ge=0)
     end_ms: int = Field(ge=0)
     text: str
     speaker: str | None = None
+    # Only gaps carry it: ordinary segments stay as they were for clients.
+    unrecognized: bool | None = Field(None, exclude_if=lambda value: not value)
 
     @field_validator('speaker', mode='before')
     @classmethod

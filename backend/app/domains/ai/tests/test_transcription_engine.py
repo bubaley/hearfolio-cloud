@@ -6,6 +6,7 @@ import pytest
 from app.domains.ai.services.audio_segmenter import AudioSegmenter, SegmentRange
 from app.domains.ai.services.openrouter_client import AIErrorCode, OpenRouterClient
 from app.domains.ai.services.transcription_engine import (
+    NoSpeechError,
     TranscribedSegment,
     TranscriptionEngine,
     TranscriptionError,
@@ -241,28 +242,97 @@ async def test_long_chunk_does_not_fall_back_on_auth_errors(tmp_path):
     assert len(provider.calls('/audio/transcriptions')) == 1
 
 
+def stt_text(text: str) -> httpx2.Response:
+    return httpx2.Response(200, json={'text': text})
+
+
 @pytest.mark.asyncio
-async def test_speech_to_text_model_hearing_no_speech_keeps_the_chunk_as_silence(tmp_path):
-    # A break in a meeting: the whole chunk and both halves come back empty; one request each, no paid retries.
-    provider = FakeProvider().add('/audio/transcriptions', httpx2.Response(200, json={'text': ''}))
+async def test_audible_chunk_answered_with_no_text_becomes_one_unrecognized_gap(tmp_path):
+    # The whole chunk and both halves come back empty: one request each, no paid retries, one gap over the chunk.
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''))
     segmenter = FakeSegmenter()
     engine = make_engine(provider, segmenter, mode=TranscriptionMode.TRANSCRIPTION)
-    assert await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000)) == []
+    phrases = await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000))
+    assert phrases == [Phrase(0, 300_000, '', unrecognized=True)]
     assert segmenter.cuts == [(0, 300_000), (0, 150_000), (150_000, 300_000)]
     assert len(provider.calls('/audio/transcriptions')) == 3
 
 
 @pytest.mark.asyncio
-async def test_speech_to_text_empty_half_is_silence_and_the_other_half_keeps_its_text(tmp_path):
+async def test_empty_half_is_a_gap_and_the_other_half_keeps_its_text(tmp_path):
     provider = FakeProvider().add(
-        '/audio/transcriptions',
-        httpx2.Response(200, json={'text': ' '}),
-        httpx2.Response(200, json={'text': ''}),
-        httpx2.Response(200, json={'text': 'Вернулись к обсуждению.'}),
+        '/audio/transcriptions', stt_text(' '), stt_text(''), stt_text('Вернулись к обсуждению.')
     )
     engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
     phrases = await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000))
-    assert phrases == [Phrase(150_000, 300_000, 'Вернулись к обсуждению.')]
+    assert phrases == [
+        Phrase(0, 150_000, '', unrecognized=True),
+        Phrase(150_000, 300_000, 'Вернулись к обсуждению.'),
+    ]
+
+
+@pytest.mark.asyncio
+async def test_measured_silence_is_not_a_gap(tmp_path):
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''))
+    engine = make_engine(provider, FakeSegmenter(silent={0}), mode=TranscriptionMode.TRANSCRIPTION)
+    assert await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 300_000)) == []
+    assert provider.calls('/audio/transcriptions') == []
+
+
+@pytest.mark.asyncio
+async def test_short_chunk_gets_one_more_request_before_it_is_a_gap(tmp_path):
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''), stt_text('Да.'))
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    assert await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 30_000)) == [
+        Phrase(0, 30_000, 'Да.')
+    ]
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''))
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    assert await engine.transcribe_range(tmp_path / 'a.m4a', tmp_path, SegmentRange(0, 0, 30_000)) == [
+        Phrase(0, 30_000, '', unrecognized=True)
+    ]
+    assert len(provider.calls('/audio/transcriptions')) == 2
+
+
+@pytest.mark.asyncio
+async def test_a_model_that_hears_nothing_stops_after_two_gaps(tmp_path):
+    # A model that cannot hear this audio is not paid for every chunk of a long recording.
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''))
+    sink = Sink()
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    with pytest.raises(NoSpeechError) as raised:
+        await engine.transcribe(
+            tmp_path / 'a.m4a', tmp_path, segments=AudioSegmenter.plan(900_000, 300), on_segment=sink
+        )
+    assert raised.value.code == AIErrorCode.EMPTY
+    assert 'не распознала речь' in raised.value.message
+    assert len(sink.calls) == 1
+    assert len(provider.calls('/audio/transcriptions')) == 6
+
+
+@pytest.mark.asyncio
+async def test_gaps_after_heard_speech_do_not_stop_the_run(tmp_path):
+    provider = FakeProvider().add(
+        '/audio/transcriptions', stt_text('Начали.'), stt_text(''), stt_text(''), stt_text('')
+    )
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    results = await engine.transcribe(
+        tmp_path / 'a.m4a', tmp_path, segments=AudioSegmenter.plan(900_000, 300), on_segment=Sink()
+    )
+    assert results[0].text == 'Начали.'
+    assert results[1].phrases == (Phrase(300_000, 600_000, '', unrecognized=True),)
+    assert results[2].phrases == (Phrase(600_000, 900_000, '', unrecognized=True),)
+
+
+@pytest.mark.asyncio
+async def test_a_run_ending_without_a_word_fails_unless_the_resumed_transcript_has_text(tmp_path):
+    provider = FakeProvider().add('/audio/transcriptions', stt_text(''))
+    engine = make_engine(provider, FakeSegmenter(), mode=TranscriptionMode.TRANSCRIPTION)
+    one_chunk = [SegmentRange(0, 0, 300_000)]
+    with pytest.raises(NoSpeechError):
+        await engine.transcribe(tmp_path / 'a.m4a', tmp_path, segments=one_chunk, on_segment=Sink())
+    results = await engine.transcribe(tmp_path / 'a.m4a', tmp_path, segments=one_chunk, on_segment=Sink(), heard=True)
+    assert results[0].phrases == (Phrase(0, 300_000, '', unrecognized=True),)
 
 
 @pytest.mark.asyncio

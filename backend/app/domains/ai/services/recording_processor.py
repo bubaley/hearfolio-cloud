@@ -24,6 +24,7 @@ from app.domains.ai.services.summary_template_service import SummaryTemplateServ
 from app.domains.ai.services.task_kicker import GENERATE_RESULT_TASK, PROCESS_RECORDING_TASK, AITaskKicker
 from app.domains.ai.services.text_task_service import TextTaskService
 from app.domains.ai.services.transcription_engine import (
+    NoSpeechError,
     SegmentSink,
     TranscribedSegment,
     TranscriptionEngine,
@@ -103,15 +104,26 @@ def _saved_chunks(segments: list[dict[str, Any]]) -> int:
 
 
 def _chunk_segments(segment: TranscribedSegment) -> list[TranscriptSegmentSchema]:
-    """The phrases of a finished chunk; a silent chunk keeps one empty segment so resuming skips it."""
+    """
+    The phrases of a finished chunk, unrecognized gaps included; a silent chunk keeps one empty segment so resuming
+    skips it.
+    """
     if not segment.phrases:
         return [TranscriptSegmentSchema(start_ms=segment.start_ms, end_ms=segment.end_ms, text=segment.text)]
     return [
         TranscriptSegmentSchema(
-            start_ms=phrase.start_ms, end_ms=phrase.end_ms, text=phrase.text, speaker=phrase.speaker
+            start_ms=phrase.start_ms,
+            end_ms=phrase.end_ms,
+            text=phrase.text,
+            speaker=phrase.speaker,
+            unrecognized=phrase.unrecognized or None,
         )
         for phrase in segment.phrases
     ]
+
+
+def _has_text(segments: list[dict[str, Any]]) -> bool:
+    return any(str(segment.get('text', '')).strip() for segment in segments)
 
 
 class _PauseCache:
@@ -240,7 +252,10 @@ class RecordingProcessor:
             )
             await lock.extend()
 
-        await self._run(recording, settings, model, saved, save)
+        async def discard() -> None:
+            await RecordingService.discard_transcript(recording)
+
+        await self._run(recording, settings, model, saved, save, discard)
         await RecordingService.mark_transcribed(recording, model=model)
 
     async def _retranscribe(
@@ -265,7 +280,12 @@ class RecordingProcessor:
             await RecordingService.update_progress(recording, segments_done=done, segments_total=total)
             await lock.extend()
 
-        await self._run(recording, settings, model, saved, save)
+        async def discard() -> None:
+            if not _has_text(_segment_dicts(processing.retranscribe_segments)):
+                processing.retranscribe_segments = []
+                await processing.save(update_fields=['retranscribe_segments', 'updated_at'])
+
+        await self._run(recording, settings, model, saved, save, discard)
         segments = [TranscriptSegmentSchema(**segment) for segment in _segment_dicts(processing.retranscribe_segments)]
         await RecordingService.set_transcript(recording, segments=segments, model=model)
         processing.retranscribe_model = None
@@ -285,8 +305,12 @@ class RecordingProcessor:
         model: str,
         saved: list[dict[str, Any]],
         save: SegmentSink,
+        discard: Callable[[], Awaitable[None]],
     ) -> None:
-        """Transcribe the audio after the end of `saved` chunk by chunk; `save` persists each finished chunk."""
+        """
+        Transcribe the audio after the end of `saved` chunk by chunk; `save` persists each finished chunk. When the
+        model recognized nothing, `discard` drops the saved empty chunks so the next attempt asks for them again.
+        """
         language = None if settings.language == 'auto' else settings.language
         saved_chunks = _saved_chunks(saved)
 
@@ -332,7 +356,12 @@ class RecordingProcessor:
                         mode=mode,
                         fallback_plan=normal_chunks if long_seconds else None,
                     )
-                    await engine.transcribe(source, work_dir, segments=segments, on_segment=counted)
+                    await engine.transcribe(
+                        source, work_dir, segments=segments, on_segment=counted, heard=_has_text(saved)
+                    )
+            except NoSpeechError as error:
+                await discard()
+                raise ProcessingFailure(error.code, error.message) from error
             except TranscriptionError as error:
                 raise ProcessingFailure(error.code, with_fragment(error.message, error.segment)) from error
             except AIProviderError as error:

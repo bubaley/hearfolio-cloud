@@ -8,6 +8,8 @@ export const transcriptLines = (recording: RecordingDetail, timestamp: (clock: s
   const paragraphs = transcriptParagraphs(recording.transcript_segments)
   const names = speakerNames(paragraphs, recording.speaker_names)
   return paragraphs.map((segment) => {
+    if (segment.unrecognized)
+      return `${timestamp(formatClock(segment.start_ms))} (не распознано до ${formatClock(segment.end_ms)})`
     const name = segment.speaker ? names.get(segment.speaker) : undefined
     return `${timestamp(formatClock(segment.start_ms))} ${name ? `${name}: ` : ''}${segment.text.trim()}`
   })

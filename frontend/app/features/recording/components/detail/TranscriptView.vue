@@ -49,6 +49,14 @@
             @rename="(name) => emit('renameSpeaker', segment.speaker!, name)"
           />
           <p
+            v-if="segment.unrecognized"
+            class="text-sm leading-7 text-tag-orange-foreground"
+          >
+            Не распознано {{ formatClock(segment.start_ms) }}–{{ formatClock(segment.end_ms) }}
+            <span class="text-muted-foreground">· модель не вернула текст, прослушайте этот фрагмент</span>
+          </p>
+          <p
+            v-else
             class="text-[0.9375rem] leading-7 break-words"
             :class="!segment.text.trim() && 'text-muted-foreground italic'"
           >
@@ -116,6 +124,7 @@ import {
   speakerHeading,
   speakerNames as namesOf,
   transcriptPlainLines,
+  unrecognizedCount,
   type SpeakerNames,
 } from '../../utils/transcriptParagraphs'
 import SpeakerName from './SpeakerName.vue'
@@ -164,8 +173,9 @@ const plainText = computed(() =>
 )
 const meta = computed(() => {
   const spoken = props.segments.length ? props.segments.map((segment) => segment.text).join(' ') : props.text
-  const words = spoken.split(/\s+/).filter(Boolean).length
-  return pluralize(words, ['слово', 'слова', 'слов'])
+  const words = pluralize(spoken.split(/\s+/).filter(Boolean).length, ['слово', 'слова', 'слов'])
+  const gaps = unrecognizedCount(props.segments)
+  return gaps ? `${words} · не распознано: ${pluralize(gaps, ['фрагмент', 'фрагмента', 'фрагментов'])}` : words
 })
 const { copy, copied } = useClipboard({ legacy: true, copiedDuring: 2000 })
 const toast = useToast()
