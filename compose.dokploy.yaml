@@ -1,9 +1,9 @@
 # Dokploy: "Docker Compose" service from this GitHub repository, compose path `./compose.dokploy.yaml`.
-# Dokploy writes the service's Environment tab to `.env` next to this file. The app image is pulled from Docker Hub
-# (built by .github/workflows/dockerhub.yaml). The release job writes the release's exact version below, so deploying
-# a release commit always runs that release; leave APP_IMAGE unset unless you need to pin another version.
-# Add the domain in Dokploy → Domains: service `app`, container port 8080, HTTPS on.
-# Guide: docs/deployment.md#dokploy.
+# Same services as compose.yaml, but the app image comes from Docker Hub (`publish` in .github/workflows/ci.yaml),
+# no host ports are published and `app` joins Dokploy's Traefik network. Dokploy writes the service's Environment tab
+# to `.env` next to this file. The release job writes the release's exact image below,
+# so deploying a release commit runs that release; leave APP_IMAGE unset unless you need to pin another version.
+# Domain: Dokploy → Domains, service `app`, container port 8080, HTTPS on. Guide: docs/deployment.md#docker-hub-and-dokploy.
 
 x-logging: &logging
   driver: json-file
@@ -49,7 +49,7 @@ services:
     logging: *logging
 
   db:
-    image: postgres:18.6-alpine
+    image: postgres:18.7-alpine
     restart: unless-stopped
     init: true
     stop_grace_period: 30s
@@ -66,12 +66,13 @@ services:
     logging: *logging
 
   redis:
-    image: redis:8.10.2-alpine
+    image: redis:8.10.3-alpine
     restart: unless-stopped
     init: true
     stop_grace_period: 20s
     environment:
       REDIS_PASSWORD: ${REDIS_PASSWORD:-}
+    # AOF persistence; a password is required only when REDIS_PASSWORD is set.
     command:
       - sh
       - -c
