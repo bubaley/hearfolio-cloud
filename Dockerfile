@@ -82,10 +82,12 @@ COPY --from=caddy /usr/bin/caddy /usr/local/bin/caddy
 # Node 26 also links libatomic, which the slim Python image lacks; the version check fails the build if another
 # shared library goes missing. ffmpeg/ffprobe cut recordings into chunks for transcription (domains/ai).
 # s6-overlay runs as the unprivileged user: /run holds its supervision tree.
+# CVE-2026-135736: refuse an ffmpeg older than the fixed Debian build (this also invalidates stale cached layers).
 RUN apt-get update \
     && apt-get install -y --no-install-recommends libatomic1 ffmpeg \
     && rm -rf /var/lib/apt/lists/* \
     && node --version && caddy version && ffmpeg -hide_banner -version >/dev/null && ffprobe -hide_banner -version >/dev/null \
+    && dpkg --compare-versions "$(dpkg-query -W -f='${Version}' ffmpeg)" ge '7:7.1.6-0+deb13u1' \
     && chown app:app /run
 
 COPY --from=backend-builder /app/backend /app/backend
