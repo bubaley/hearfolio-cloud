@@ -24,6 +24,8 @@ export type SidebarItem = {
 export type SidebarSection = {
   /** Small muted heading; a section without one is a plain group of items. */
   title?: string
+  /** The heading links here (all projects); a collapsible section then folds from its chevron only. */
+  to?: RouteLocationRaw
   items: SidebarItem[]
   /** Icon button next to the heading («+» for a new project). */
   action?: { label: string; icon: Component; onClick: () => void }
@@ -31,7 +33,7 @@ export type SidebarSection = {
   empty?: string
   /** Skeleton rows instead of the empty text while the items load. */
   loading?: boolean
-  /** The heading folds the section; the state is remembered under this id. */
+  /** The heading (or its chevron, when the heading is a link) folds the section; remembered under this id. */
   collapsibleId?: string
   /** Show this many items and «Показать все» for the rest (the active item always stays visible). */
   limit?: number

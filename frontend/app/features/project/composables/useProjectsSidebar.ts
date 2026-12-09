@@ -7,7 +7,8 @@ import { useSidebarProjects } from './useProjects'
 export const useProjectCreate = () => useState('project-create-open', () => false)
 
 /**
- * The workspace sidebar's «Проекты» section: visible projects (emoji, lock on private) and «+» for a new one.
+ * The workspace sidebar's «Проекты» section: the heading opens all projects, then visible projects (emoji, lock on
+ * private) and «+» for a new one.
  * `drop` makes every project a drop target for that drag type (recordings dragged from a list).
  */
 export const useProjectsSidebar = (drop?: { accepts: string; onDrop: (project: ProjectBrief) => void }) => {
@@ -16,6 +17,7 @@ export const useProjectsSidebar = (drop?: { accepts: string; onDrop: (project: P
 
   const section = computed<SidebarSection>(() => ({
     title: 'Проекты',
+    to: { name: 'projects' },
     collapsibleId: 'projects',
     limit: 8,
     loading: isLoading.value,

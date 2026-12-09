@@ -161,7 +161,7 @@ import UploadModal from '../upload/UploadModal.vue'
 
 /**
  * ⌘K: one box for recordings (full-text search), projects and commands. Empty: the recordings opened lately (or the
- * newest ones), the open screen's actions and the global ones. Typing: matching recordings, projects and commands.
+ * newest ones), the open screen's actions and the global ones. Typing: matching projects, recordings and commands.
  */
 const { open, pageCommands } = useQuickSearch()
 const recents = useRecentRecordings()
@@ -290,6 +290,13 @@ const globalCommands = computed<Entry[]>(() => {
       keywords: 'параметры',
       run: () => void navigateTo({ name: 'settings' }),
     },
+    {
+      key: 'projects',
+      label: 'Все проекты',
+      icon: Folder,
+      keywords: 'проекты список',
+      run: () => void navigateTo({ name: 'projects' }),
+    },
     ...settings,
   ]
 })
@@ -340,8 +347,8 @@ const groups = computed<Group[]>(() => {
   // Results of the previous query stay until the new ones arrive (placeholderData), but only for the same text.
   const recordingEntries = debounced.value === text ? (data.value ?? []).map(recordingEntry) : []
   return [
-    { key: 'recordings', title: 'Записи', entries: recordingEntries },
     { key: 'projects', title: 'Проекты', entries: projectEntries },
+    { key: 'recordings', title: 'Записи', entries: recordingEntries },
     { key: 'page', title: pageTitle, entries: pageEntries.value.filter((entry) => matches(entry, text)) },
     { key: 'actions', title: 'Действия', entries: globalCommands.value.filter((entry) => matches(entry, text)) },
   ].filter((group) => group.entries.length)

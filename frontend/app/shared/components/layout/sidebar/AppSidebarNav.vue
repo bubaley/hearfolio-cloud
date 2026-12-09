@@ -12,8 +12,36 @@
         v-if="section.title"
         class="group/section flex h-11 items-center gap-1 pr-1 pl-2 md:h-8"
       >
+        <!-- The heading link fills the row (a phone-sized target); it never carries aria-current, an item does. -->
+        <div
+          v-if="section.to"
+          class="flex min-w-0 flex-1 items-center self-stretch"
+        >
+          <NuxtLink
+            :to="section.to"
+            class="flex min-w-0 flex-1 items-center self-stretch rounded-sm text-xs font-medium outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            :class="isHeadingActive(section) ? 'text-foreground' : 'text-muted-foreground'"
+            ><span class="truncate">{{ section.title }}</span></NuxtLink
+          >
+          <button
+            v-if="section.collapsibleId"
+            type="button"
+            class="flex size-11 shrink-0 items-center justify-center rounded-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring md:h-6 md:w-5"
+            :aria-expanded="!isFolded(section)"
+            :aria-label="isFolded(section) ? `Развернуть «${section.title}»` : `Свернуть «${section.title}»`"
+            :title="isFolded(section) ? 'Развернуть' : 'Свернуть'"
+            @click="toggleFold(section)"
+          >
+            <AppIcon
+              :icon="ChevronRight"
+              size="xs"
+              class="transition-transform"
+              :class="!isFolded(section) && 'rotate-90'"
+            />
+          </button>
+        </div>
         <button
-          v-if="section.collapsibleId"
+          v-else-if="section.collapsibleId"
           type="button"
           class="flex min-w-0 flex-1 items-center gap-1 rounded-sm text-left text-xs font-medium text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
           :aria-expanded="!isFolded(section)"
@@ -120,6 +148,10 @@ const activeKey = computed(() => {
   )
   return (best as { key: string } | null)?.key ?? null
 })
+
+// Highlighted only when no item marks the page («Все проекты» does on /projects): one place says «you are here».
+const isHeadingActive = (section: SidebarSection) =>
+  Boolean(section.to && !activeKey.value && router.resolve(section.to).name === route.name)
 
 // Folded sections are remembered per browser; «Показать все» is per visit.
 const folded = useCookie<string[]>('sidebar-folded', {
