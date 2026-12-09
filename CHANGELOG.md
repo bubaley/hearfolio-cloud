@@ -3,6 +3,14 @@
 All notable changes to this project are documented in this file.
 It is generated from conventional commits by the release job; do not edit it by hand.
 
+## [0.12.0] - 2026-12-09
+
+### Features
+- **projects:** add an all-projects page and rank projects first in search (cb15f16)
+- **participants:** track meeting participants on recordings (45f9dec)
+
+### Bug fixes
+- **docker:** require the patched ffmpeg build in the runtime image (f4f5cee)
 ## [0.11.1] - 2026-12-04
 
 ### Dependencies
