@@ -126,6 +126,7 @@
         :is-author="isAuthor"
         @project="moveTo"
         @tags="setTags"
+        @participants="setParticipants"
         @visibility="(value) => save({ visibility: value })"
       />
       <RecordingNotices
@@ -245,7 +246,13 @@ import { isApiError } from '~/shared/api/client'
 import { useApiClient, useResourceItem } from '~/shared/api/useResource'
 import type { AppMenuAction } from '~/shared/ui/app/AppMenu.vue'
 import { useOrganizationRole } from '~/features/organization/composables/useOrganizationRole'
-import { recordingResource, type RecordingDetail, type RecordingPatch, type TagBrief } from '../resources/recording'
+import {
+  recordingResource,
+  type ParticipantBrief,
+  type RecordingDetail,
+  type RecordingPatch,
+  type TagBrief,
+} from '../resources/recording'
 import type { ProjectBrief } from '~/features/project/resources/project'
 import { useAudioPlayer } from '../composables/useAudioPlayer'
 import { useRecordingAudio, useRecordingEvents, useRecordingResults } from '../composables/useRecordingDetail'
@@ -399,6 +406,8 @@ usePageCommands(() => {
   }
 })
 const setTags = (tags: TagBrief[]) => save({ tag_ids: tags.map((tag) => tag.id) }, { tags })
+const setParticipants = (participants: ParticipantBrief[]) =>
+  save({ participant_ids: participants.map((item) => item.id) }, { participants })
 
 const { copy } = useClipboard({ legacy: true })
 const hasText = computed(() => Boolean(recording.value?.transcript_text.trim()))

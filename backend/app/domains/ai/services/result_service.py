@@ -19,6 +19,7 @@ from app.domains.ai.services.text_task_service import TextTaskService
 from app.domains.ai.services.usage_service import UsageRecorder
 from app.domains.ai.utils.transcript_phrases import speaker_transcript
 from app.domains.library.models import Recording, RecordingEventKind, RecordingStatus
+from app.domains.library.services.participant_service import ParticipantService
 from app.domains.library.services.recording_service import RecordingService
 from app.domains.organization.models import Organization
 from app.domains.organization.services.organization_service import OrganizationService
@@ -205,12 +206,14 @@ class ResultService:
                 # A manual summary is its requester's spending; an automatic one is the recording author's.
                 user_id=result.created_by_id or recording.created_by_id,
             )
+            participants = await ParticipantService.context(recording)
             async with OrganizationSettingsService.build_client(settings, max_attempts=2, on_usage=usage) as client:
                 content = await TextTaskService(client, result.model).summarize(
                     speaker_transcript(recording.transcript_segments, recording.speaker_names)
                     or recording.transcript_text,
                     result.prompt,
                     title=recording.title or None,
+                    participants=participants,
                 )
             result.content = content
             result.status = ResultStatus.DONE

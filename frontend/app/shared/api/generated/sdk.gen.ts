@@ -105,6 +105,30 @@ import type {
   OrganizationUsersUpdateData,
   OrganizationUsersUpdateErrors,
   OrganizationUsersUpdateResponses,
+  ParticipantsCreateData,
+  ParticipantsCreateErrors,
+  ParticipantsCreateResponses,
+  ParticipantsDestroyData,
+  ParticipantsDestroyErrors,
+  ParticipantsDestroyResponses,
+  ParticipantsListData,
+  ParticipantsListErrors,
+  ParticipantsListResponses,
+  ParticipantsMergeData,
+  ParticipantsMergeErrors,
+  ParticipantsMergeResponses,
+  ParticipantsPartialUpdateData,
+  ParticipantsPartialUpdateErrors,
+  ParticipantsPartialUpdateResponses,
+  ParticipantsRetrieveData,
+  ParticipantsRetrieveErrors,
+  ParticipantsRetrieveResponses,
+  ParticipantsUpdateData,
+  ParticipantsUpdateErrors,
+  ParticipantsUpdateResponses,
+  ParticipantsUsageData,
+  ParticipantsUsageErrors,
+  ParticipantsUsageResponses,
   ProjectsAddMemberData,
   ProjectsAddMemberErrors,
   ProjectsAddMemberResponses,
@@ -2019,6 +2043,188 @@ export const tagsMerge = <ThrowOnError extends boolean = false>(
 /**
  * List
  *
+ * Members first, then by name. `name` is a case-insensitive substring.
+ */
+export const participantsList = <ThrowOnError extends boolean = false>(
+  options?: Options<ParticipantsListData, ThrowOnError>,
+): RequestResult<ParticipantsListResponses, ParticipantsListErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ParticipantsListResponses, ParticipantsListErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants',
+    ...options,
+  })
+
+/**
+ * Create
+ */
+export const participantsCreate = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsCreateData, ThrowOnError>,
+): RequestResult<ParticipantsCreateResponses, ParticipantsCreateErrors, ThrowOnError> =>
+  (options.client ?? client).post<ParticipantsCreateResponses, ParticipantsCreateErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Usage
+ *
+ * Recordings per participant, counting only recordings the caller can see; unused ones are left out.
+ */
+export const participantsUsage = <ThrowOnError extends boolean = false>(
+  options?: Options<ParticipantsUsageData, ThrowOnError>,
+): RequestResult<ParticipantsUsageResponses, ParticipantsUsageErrors, ThrowOnError> =>
+  (options?.client ?? client).get<ParticipantsUsageResponses, ParticipantsUsageErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/usage',
+    ...options,
+  })
+
+/**
+ * Destroy
+ */
+export const participantsDestroy = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsDestroyData, ThrowOnError>,
+): RequestResult<ParticipantsDestroyResponses, ParticipantsDestroyErrors, ThrowOnError> =>
+  (options.client ?? client).delete<ParticipantsDestroyResponses, ParticipantsDestroyErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}',
+    ...options,
+  })
+
+/**
+ * Retrieve
+ */
+export const participantsRetrieve = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsRetrieveData, ThrowOnError>,
+): RequestResult<ParticipantsRetrieveResponses, ParticipantsRetrieveErrors, ThrowOnError> =>
+  (options.client ?? client).get<ParticipantsRetrieveResponses, ParticipantsRetrieveErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}',
+    ...options,
+  })
+
+/**
+ * Partial Update
+ */
+export const participantsPartialUpdate = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsPartialUpdateData, ThrowOnError>,
+): RequestResult<ParticipantsPartialUpdateResponses, ParticipantsPartialUpdateErrors, ThrowOnError> =>
+  (options.client ?? client).patch<ParticipantsPartialUpdateResponses, ParticipantsPartialUpdateErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Update
+ */
+export const participantsUpdate = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsUpdateData, ThrowOnError>,
+): RequestResult<ParticipantsUpdateResponses, ParticipantsUpdateErrors, ThrowOnError> =>
+  (options.client ?? client).put<ParticipantsUpdateResponses, ParticipantsUpdateErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Merge
+ *
+ * Move every recording of this external participant to `target_id` and delete it. Org admins only.
+ */
+export const participantsMerge = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsMergeData, ThrowOnError>,
+): RequestResult<ParticipantsMergeResponses, ParticipantsMergeErrors, ThrowOnError> =>
+  (options.client ?? client).post<ParticipantsMergeResponses, ParticipantsMergeErrors, ThrowOnError>({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}/merge',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * List
+ *
  * Newest first. `search` matches title and transcript; each match carries a highlighted `snippet`, the
  * `snippet_start_ms` of its first matching segment, and `meta.total` counts every match.
  */
@@ -2042,7 +2248,8 @@ export const recordingsList = <ThrowOnError extends boolean = false>(
 /**
  * Create
  *
- * Create (or, for a known `client_id`, return) a recording with an upload plan for its audio.
+ * Create (or, for a known `client_id`, return) a recording with an upload plan for its audio. A retry with a
+ * known `client_id` returns the recording as it is: its project, tags and participants are not applied again.
  */
 export const recordingsCreate = <ThrowOnError extends boolean = false>(
   options: Options<RecordingsCreateData, ThrowOnError>,

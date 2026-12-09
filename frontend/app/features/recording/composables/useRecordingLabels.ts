@@ -13,6 +13,7 @@ import {
   Sparkles,
   Tags,
   Trash2,
+  UsersRound,
 } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RecordingEventKind, RecordingStatus, ResultStatus } from '~/shared/api/generated'
@@ -90,6 +91,7 @@ const EVENT_LABELS: Record<RecordingEventKind, { label: string; icon: Component 
   renamed: { label: 'Переименовал(а)', icon: Pencil },
   moved: { label: 'Изменил(а) проект', icon: FolderInput },
   tagged: { label: 'Изменил(а) теги', icon: Tags },
+  participants: { label: 'Изменил(а) участников', icon: UsersRound },
   shared: { label: 'Открыл(а) доступ по ссылке', icon: Link2 },
   unshared: { label: 'Закрыл(а) доступ по ссылке', icon: Link2Off },
   result_created: { label: 'Создано саммари', icon: Sparkles },

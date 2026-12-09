@@ -1,3 +1,4 @@
+from collections.abc import Sequence
 from typing import Any
 
 from loguru import logger
@@ -20,6 +21,7 @@ from app.domains.ai.utils.model_output import (
     parse_speaker_names,
     transcript_excerpt,
 )
+from app.domains.library.services.participant_service import ParticipantContext
 
 MAX_TAGS = 5
 # Summaries see the whole transcript up to this size (~100k tokens); longer ones keep their head and tail.
@@ -126,10 +128,12 @@ class TextTaskService:
             )
         return parse_classification(result.text, existing_tags, projects, max_tags=max_tags)
 
-    async def name_speakers(self, transcript: str, speakers: list[str]) -> dict[str, str]:
+    async def name_speakers(
+        self, transcript: str, speakers: list[str], participants: Sequence[ParticipantContext] | None = None
+    ) -> dict[str, str]:
         """
         Names of the speakers (`Спикер N` lines in `transcript`) that the conversation itself reveals, by the labels
-        in `speakers`. Unsure, duplicated or malformed answers are left out.
+        in `speakers`. Unsure, duplicated or malformed answers are left out. `participants` only hint at spelling.
         """
         if len(speakers) < 2 or not transcript.strip():
             return {}
@@ -140,6 +144,7 @@ class TextTaskService:
                 'content': speakers_prompt(
                     transcript_excerpt(transcript, SPEAKERS_TRANSCRIPT_LIMIT),
                     [f'Спикер {number}' for number in range(1, len(speakers) + 1)],
+                    participants,
                 ),
             },
         ]
@@ -159,7 +164,14 @@ class TextTaskService:
             result = await self._chat(messages, **options)
         return parse_speaker_names(result.text, speakers)
 
-    async def summarize(self, transcript: str, instruction: str, *, title: str | None = None) -> str:
+    async def summarize(
+        self,
+        transcript: str,
+        instruction: str,
+        *,
+        title: str | None = None,
+        participants: Sequence[ParticipantContext] | None = None,
+    ) -> str:
         """Markdown result of `instruction` over the transcript. Raises `AIProviderError` on an empty/cut-off answer."""
         result = await self._chat(
             [
@@ -167,7 +179,7 @@ class TextTaskService:
                 {
                     'role': 'user',
                     'content': summary_prompt(
-                        instruction, transcript_excerpt(transcript, SUMMARY_TRANSCRIPT_LIMIT), title
+                        instruction, transcript_excerpt(transcript, SUMMARY_TRANSCRIPT_LIMIT), title, participants
                     ),
                 },
             ],

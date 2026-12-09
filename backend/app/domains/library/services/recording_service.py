@@ -12,6 +12,7 @@ from app.core.services.s3_service import get_s3_service
 from app.core.settings import settings
 from app.core.utils.date_utils import utcnow
 from app.domains.library.models import (
+    Participant,
     Project,
     ProjectSuggestionState,
     Recording,
@@ -24,6 +25,7 @@ from app.domains.library.models import (
     UploadState,
 )
 from app.domains.library.schemas import AudioUrlSchema, RecordingUpdateSchema, TranscriptSegmentSchema
+from app.domains.library.services.participant_service import ParticipantService
 from app.domains.library.services.pipeline import RecordingPipeline
 from app.domains.library.services.realtime import LibraryRealtime
 from app.domains.library.services.tag_service import TagService
@@ -41,6 +43,7 @@ class RecordingUpdateData(BaseModel):
     title: str | None = None
     project: Project | None = None
     tags: list[Tag] | None = None
+    participants: list[Participant] | None = None
     visibility: RecordingVisibility | None = None
     # Speaker label → new name, or None to go back to «Спикер N»
     speaker_names: dict[str, str | None] | None = None
@@ -142,6 +145,10 @@ class RecordingService:
             result.project = await cls.validate_project(data.project_id, recording.organization_id, actor)
         if 'tag_ids' in fields_set:
             result.tags = await cls.validate_tags(data.tag_ids or [], recording.organization_id)
+        if 'participant_ids' in fields_set:
+            result.participants = await ParticipantService.validate_ids(
+                data.participant_ids or [], recording.organization_id
+            )
         if 'speaker_names' in fields_set and data.speaker_names is not None:
             result.speaker_names = cls.validate_speaker_names(recording, data.speaker_names)
         if 'visibility' in fields_set and data.visibility is not None:
@@ -179,6 +186,10 @@ class RecordingService:
         async with in_transaction():
             if data.tags is not None and (tag_event := await cls._set_tags(recording, data.tags)):
                 events.append((RecordingEventKind.TAGGED, tag_event))
+            if data.participants is not None and (
+                participant_event := await ParticipantService.set_for_recording(recording, data.participants)
+            ):
+                events.append((RecordingEventKind.PARTICIPANTS, participant_event))
             if changed:
                 await cls._save(recording, *changed)
             elif events:

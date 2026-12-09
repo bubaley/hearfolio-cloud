@@ -79,6 +79,20 @@
         <div class="flex min-w-0 items-center gap-x-1.5 text-xs text-muted-foreground @3xl:hidden">
           <RecordingStatusLabel :recording="recording" />
           <span class="shrink-0 tabular-nums">{{ meta }}</span>
+          <template v-if="participants.length">
+            <span aria-hidden="true">·</span>
+            <span
+              class="inline-flex shrink-0 items-center gap-1 tabular-nums"
+              :title="participantNames"
+              :aria-label="`Участники: ${participantNames}`"
+            >
+              <AppIcon
+                :icon="UsersRound"
+                size="xs"
+              />
+              {{ participants.length }}
+            </span>
+          </template>
           <template v-if="recording.project && !hideProject">
             <span aria-hidden="true">·</span>
             <span class="inline-flex min-w-0 items-center gap-1">
@@ -132,9 +146,9 @@
         :name="author"
         :title="author"
       />
-      <!-- Wide lists: properties in fixed, left-aligned columns (tags, project, duration, author, time), like a
-           database list: every column starts at the same x in every row and nothing is cut in half. The breakpoints
-           are container queries on the list (`@container` in RecordingList), so the sidebar width counts. -->
+      <!-- Wide lists: properties in fixed, left-aligned columns (tags, project, participants, duration, author, time),
+           like a database list: every column starts at the same x in every row and nothing is cut in half. The
+           breakpoints are container queries on the list (`@container` in RecordingList), so the sidebar width counts. -->
       <div class="hidden shrink-0 items-center gap-4 text-xs text-muted-foreground @3xl:flex">
         <span class="flex w-64">
           <TagChipList :tags="recording.tags" />
@@ -160,6 +174,29 @@
             <span class="truncate">{{ recording.project.name }}</span>
           </template>
         </span>
+        <!-- Who was there: a count in a medium list, up to three faces and «+N» from @4xl; a fixed slot either way,
+             so the next columns stay aligned. -->
+        <span class="flex w-10 shrink-0 items-center @4xl:w-20">
+          <template v-if="participants.length">
+            <span
+              class="inline-flex items-center gap-1 tabular-nums @4xl:hidden"
+              :title="participantNames"
+              :aria-label="`Участники: ${participantNames}`"
+            >
+              <AppIcon
+                :icon="UsersRound"
+                size="xs"
+              />
+              {{ participants.length }}
+            </span>
+            <span class="relative z-1 hidden @4xl:flex">
+              <ParticipantAvatars
+                :participants="participants"
+                :max="3"
+              />
+            </span>
+          </template>
+        </span>
         <span
           class="w-16 shrink-0 text-right whitespace-nowrap tabular-nums"
           :title="recording.duration_ms ? `Длительность ${formatDuration(recording.duration_ms)}` : undefined"
@@ -179,12 +216,13 @@
 </template>
 
 <script setup lang="ts">
-import { AudioLines, Folder, Lock, RotateCcw, Trash2 } from '@lucide/vue'
+import { AudioLines, Folder, Lock, RotateCcw, Trash2, UsersRound } from '@lucide/vue'
 import { pluralize } from '~/features/project/composables/projectLabels'
 import type { Recording } from '../../resources/recording'
 import { recordingTitle } from '../../composables/useRecordingLabels'
 import RecordingStatusLabel from '../RecordingStatusLabel.vue'
 import SnippetText from '../SnippetText.vue'
+import ParticipantAvatars from '~/features/participant/components/ParticipantAvatars.vue'
 import TagChipList from '~/features/tag/components/TagChipList.vue'
 
 const props = defineProps<{
@@ -209,6 +247,8 @@ const emit = defineEmits<{ select: [range: boolean]; restore: []; remove: []; dr
 const { formatDate } = useDate()
 const title = computed(() => recordingTitle(props.recording))
 const author = computed(() => userDisplayName(props.recording.created_by) || 'Удалённый пользователь')
+const participants = computed(() => props.recording.participants ?? [])
+const participantNames = computed(() => participants.value.map((item) => item.name).join(', '))
 const icon = computed(() => (props.recording.visibility === 'personal' ? Lock : AudioLines))
 const link = computed(() => ({
   name: 'recordings-id',

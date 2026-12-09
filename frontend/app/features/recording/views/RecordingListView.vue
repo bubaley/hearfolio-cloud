@@ -1,5 +1,6 @@
 <template>
   <AppDocumentPage
+    wide
     :title="screen.title"
     :description="screen.description"
     :icon="screen.icon"

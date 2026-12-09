@@ -11,6 +11,7 @@ import {
 import { isApiError } from '~/shared/api/client'
 import { resourceKeys } from '~/shared/api/resource'
 import { useApiClient } from '~/shared/api/useResource'
+import { participantUsageKey } from '~/features/participant/composables/useParticipantUsage'
 import { recordingResource, type RecordingDetail, type RecordingPatch } from '../resources/recording'
 
 /** «30 дней», «1 дня» after «в течение». */
@@ -43,7 +44,7 @@ export const recordingErrorMessage = (error: unknown, fallback: string) => {
 }
 
 /** PATCH requests in flight per recording, shared by every screen that edits it. */
-const patchQueues = new Map<string, { tail: Promise<unknown>; size: number }>()
+const patchQueues = new Map<string, { tail: Promise<unknown>; size: number; participants: boolean }>()
 
 /**
  * Writes on one recording. Edits are optimistic: the detail cache changes at once, the server response replaces it,
@@ -57,10 +58,12 @@ export const useRecordingMutations = () => {
 
   const detail = (id: string) => queryCache.getQueryData(recordingKeys.detail(id)) as RecordingDetail | undefined
   const store = (item: RecordingDetail) => queryCache.setQueryData(recordingKeys.detail(item.id), item)
-  const refreshAround = async (id: string) => {
+  /** `participants`: who took part changed, so the per-participant recording counts are stale too. */
+  const refreshAround = async (id: string, { participants = false }: { participants?: boolean } = {}) => {
     await Promise.all([
       queryCache.invalidateQueries({ key: recordingKeys.lists }),
       queryCache.invalidateQueries({ key: recordingKeys.events(id) }),
+      participants && queryCache.invalidateQueries({ key: participantUsageKey }),
     ])
   }
 
@@ -78,9 +81,12 @@ export const useRecordingMutations = () => {
     if (previous) store({ ...previous, ...(body as Partial<RecordingDetail>), ...optimistic })
     // Quick edits in a row (ticking several tags) go to the server one after another, and only the answer to the
     // last one replaces the optimistic state: an earlier answer would briefly undo the newer ticks on screen.
-    const queue = patchQueues.get(id) ?? { tail: Promise.resolve(), size: 0 }
+    const queue = patchQueues.get(id) ?? { tail: Promise.resolve(), size: 0, participants: false }
     patchQueues.set(id, queue)
     queue.size++
+    // Remembered for the whole queue: only the last answer refreshes, and an earlier PATCH may be the one that
+    // attached or detached people.
+    if ('participant_ids' in body) queue.participants = true
     const request = queue.tail.then(() =>
       recordingsPartialUpdate({ client, throwOnError: true, path: { item_id: id }, body }),
     )
@@ -94,11 +100,15 @@ export const useRecordingMutations = () => {
       const { data } = await request
       if (settle()) {
         store(data)
-        void refreshAround(id)
+        void refreshAround(id, { participants: queue.participants })
       }
       return data
     } catch (error) {
-      if (settle() && previous) store(previous)
+      if (settle()) {
+        if (previous) store(previous)
+        // An earlier PATCH of the queue may have attached people before this one failed.
+        if (queue.participants) void queryCache.invalidateQueries({ key: participantUsageKey })
+      }
       if (!quiet) toast.error(recordingErrorMessage(error, 'Не удалось сохранить изменения'))
       throw error
     }

@@ -521,11 +521,13 @@ inline styles. PrimeVue-era props (`severity`, `text`, `outlined`, `iconPos`, `s
   column as the workspace pages). In a container `AppPage` is one scrolling document: header (`PageHeader`: title,
   description, actions), `controls` sticky at the top, body; no divider. It owns the paddings (`contentClass` is
   ignored); views do not set their own max width or `content-class`.
-- **Page width**: one token, `--page-width` (63rem), for every page: lists, project, recording, settings and the
-  public share page; use `max-w-(--page-width)` instead of a fixed `max-w-*`.
+- **Page width**: two tokens. `--page-width` (63rem) is the reading column: the recording, settings, the projects list
+  and the public share page. `--page-width-wide` (76rem) is for lists of recordings, whose rows carry property columns
+  («Все записи», «Личные», «Корзина», the project page): `AppDocumentPage wide`. Use `max-w-(--page-width)` /
+  `max-w-(--page-width-wide)` instead of a fixed `max-w-*`.
 - **Document pages**: `AppDocumentPage` (`shared/ui/template`) is the workspace page — a lead (default: icon and title;
   or `#lead`, e.g. a back button) with `#actions` on the right — both in the top bar — then, in a `max-w-(--page-width)`
-  column, an optional large icon (`icon`/`#icon`), the title (`#title`, or `#heading` for a custom h1), `#meta`
+  column (`wide`: `--page-width-wide`), an optional large icon (`icon`/`#icon`), the title (`#title`, or `#heading` for a custom h1), `#meta`
   badges, a description and the content; `#state` replaces the document for
   loading/not-found (same column), `#footer` stays fixed under the scroll (the audio player), and the scrolling
   element is exposed as `scroller`. «Все записи» / «Личные» / «Корзина», the project page and the recording page use it.
@@ -597,13 +599,14 @@ Patterns worth reusing, all in `features/recording/`:
 
 - **One list, fixed scope.** `components/list/RecordingList.vue` serves «Все записи», «Личные», «Корзина» (`{ deleted: true }`) and the project page;
   the screen passes `fixed` filters (`{ personal: true }`, `{ project_id }`) that are neither shown nor editable.
-  Editable filters live in the URL through `composables/useRecordingFilters.ts` (`?q=&project=&tag=&author=&status=`);
+  Editable filters live in the URL through `composables/useRecordingFilters.ts` (`?q=&project=&tag=&participant=&author=&status=`);
   the toolbar and the list each call it, so there is no shared mutable prop. Rows are grouped by day
   (`useRecordingGroups`, `useDate`).
 - **Container queries for dense rows.** The list root is `@container`; rows and the toolbar switch between the narrow
-  layout (meta line, then up to two lines of chips under the title) and fixed left-aligned columns (tags `w-64`, project
-  `w-40` from `@5xl`, duration, author, time) with `@3xl:` / `@5xl:`, so the sidebar and the project page width count,
-  not the viewport. Touch heights (`max-md:h-11`) stay viewport-based. «Загрузить» is a page header action: the list
+  layout (meta line with a participant count, then up to two lines of chips under the title) and fixed left-aligned
+  columns (tags `w-64`, project `w-40` from `@5xl`, participants — a count, `ParticipantAvatars` from `@4xl` —,
+  duration, author, time) with `@3xl:` / `@4xl:` / `@5xl:`, so the sidebar and the project page width count, not the
+  viewport. The wide column (76rem) is what lets the project column appear on a desktop with the sidebar open. Touch heights (`max-md:h-11`) stay viewport-based. «Загрузить» is a page header action: the list
   exposes `pickFiles()` and the view calls it.
 - **Optimistic writes on one record.** `useRecordingMutations.patch(id, body, optimistic)` writes the detail cache at
   once, replaces it with the response, rolls back with a toast on failure and invalidates the lists. Sub-resources of
@@ -619,7 +622,14 @@ Patterns worth reusing, all in `features/recording/`:
   (localStorage per organization). The dialog content has no closing animation so `<body>` gets pointer events back
   at once.
 - **Pickers.** `ProjectPicker`/`TagPicker` take a `#trigger` slot (bulk bar); `ProjectPicker` is a combobox over the
-  locally loaded projects.
+  locally loaded projects. `ParticipantPicker` (the «Участники» property) is a multi-select combobox searching on the
+  server (`participantsList({ name })`, debounced, previous results kept while loading). While the shown results
+  belong to an older query (debouncing, loading, placeholder data) Enter does nothing and «Создать «X»» is hidden;
+  it appears only when nobody — member or external — has exactly that name. «Создать «X»» → `ParticipantCreateModal`
+  (name prefilled, Enter creates) → the new person is attached and `ParticipantCardDrawer` opens with the cursor in
+  «Кто это?». Attached people are chips (`ParticipantAvatar`: externals with a dashed edge) that open their card;
+  the card is mounted on first use, counts its recordings only while open, and saves unsaved edits when closed.
+  Attaching or detaching people (`participant_ids` in a recording PATCH) invalidates `participantUsageKey`.
 - **Shared formatting.** `formatClock` / `formatDuration` (`shared/utils/duration.ts`) and `userDisplayName`
   (`shared/utils/userDisplayName.ts`) are auto-imported; do not add per-feature copies. Error texts by stable
   `error_code` live in `processingErrorText` (`useRecordingLabels.ts`).

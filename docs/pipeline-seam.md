@@ -31,7 +31,7 @@ Load a fresh `Recording` in the task (`await Recording.get(id=...)`) and pass th
 | `record_event(recording, kind: RecordingEventKind, actor: User \| None = None, data: dict \| None = None)` | Journal entry, e.g. `RESULT_CREATED` with `{result_id, title}` |
 | `touch_for_result(recording)` | A summary changed: bump `updated_at` and notify, so sync and clients refetch |
 
-Helpers the pipeline may use: `TagService.get_or_create_many(organization_id, names, limit=None)`, `LibraryVisibility.projects(user, organization_id)` (the projects visible to the author, for the classification prompt), `get_s3_service().presigned_get_url(recording.audio_key)` / the boto client for downloading audio.
+Helpers the pipeline may use: `ParticipantService.context(recording) -> list[ParticipantContext]` (`name`, `description`, `is_external`; members first, then by name, at most 30, descriptions cut to 500 chars) for who took part in the meeting, `TagService.get_or_create_many(organization_id, names, limit=None)`, `LibraryVisibility.projects(user, organization_id)` (the projects visible to the author, for the classification prompt), `get_s3_service().presigned_get_url(recording.audio_key)` / the boto client for downloading audio.
 
 ## Realtime
 
@@ -45,4 +45,5 @@ Helpers the pipeline may use: `TagService.get_or_create_many(organization_id, na
 - Results metadata is not part of `RecordingDetailSchema`: clients read `GET /recordings/{id}/results` or `GET /recording-results?updated_after=`; result changes call `touch_for_result` so sync reports the recording (docs/product.md, RecordingResult).
 - Retry / re-transcribe (`POST /recordings/{id}/retry`, `/retranscribe`) load the recording through `LibraryVisibility.recordings` and answer with `RecordingPresenter.detail` (per-viewer project redaction).
 - `RecordingResult.error_code` is a stable `AIErrorCode` value (`internal` for unexpected failures); `Recording.error_code` from the pipeline is the same set plus `storage` / `audio`. The list for clients is in docs/product.md.
+- Meeting participants (`ParticipantService.context`) go into the speaker-naming and summary prompts as a `<participants>` block (one line each, «name — description», externals marked; angle brackets and newlines neutralized), framed as data about people, not instructions. For speaker naming it is only a spelling hint: names still need evidence in the conversation, never assigned by elimination. Without participants the prompts are unchanged. Classification does not get them.
 - Automatic summaries skip templates that already have an automatic result for the recording, so a crash between creating them and the `summarized` flag does not duplicate them.

@@ -24,6 +24,11 @@
           :tags="recording.tags"
           @change="(tags) => emit('tags', tags)"
         />
+        <ParticipantPicker
+          v-else-if="row.key === 'participants'"
+          :participants="recording.participants ?? []"
+          @change="(participants) => emit('participants', participants)"
+        />
         <div
           v-else-if="row.key === 'visibility'"
           class="flex min-h-9 items-center px-1 max-md:min-h-11"
@@ -106,11 +111,12 @@
 </template>
 
 <script setup lang="ts">
-import { CalendarDays, Folder, Lock, ShieldCheck, Tags, Timer, UserRound, Users } from '@lucide/vue'
+import { CalendarDays, Folder, Lock, ShieldCheck, Tags, Timer, UserRound, Users, UsersRound } from '@lucide/vue'
 import type { Component } from 'vue'
 import type { RecordingSource, RecordingVisibility } from '~/shared/api/generated'
-import type { RecordingDetail, TagBrief } from '../../resources/recording'
+import type { ParticipantBrief, RecordingDetail, TagBrief } from '../../resources/recording'
 import type { ProjectBrief } from '~/features/project/resources/project'
+import ParticipantPicker from './ParticipantPicker.vue'
 import ProjectPicker from './ProjectPicker.vue'
 import TagPicker from './TagPicker.vue'
 
@@ -118,6 +124,7 @@ const props = defineProps<{ recording: RecordingDetail; isAuthor: boolean }>()
 const emit = defineEmits<{
   project: [project: ProjectBrief | null]
   tags: [tags: TagBrief[]]
+  participants: [participants: ParticipantBrief[]]
   visibility: [value: RecordingVisibility]
 }>()
 
@@ -148,6 +155,7 @@ const rows = computed<Row[]>(() => {
   return [
     { key: 'project', label: 'Проект', icon: Folder },
     { key: 'tags', label: 'Теги', icon: Tags },
+    { key: 'participants', label: 'Участники', icon: UsersRound },
     { key: 'visibility', label: 'Доступ', icon: ShieldCheck },
     { key: 'author', label: 'Автор', icon: UserRound },
     {

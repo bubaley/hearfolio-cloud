@@ -4,6 +4,7 @@ const QUERY_KEYS = {
   search: 'q',
   project_id: 'project',
   tag_id: 'tag',
+  participant_id: 'participant',
   created_by_id: 'author',
   status: 'status',
 } as const
@@ -11,7 +12,7 @@ const QUERY_KEYS = {
 export type RecordingFilterKey = keyof typeof QUERY_KEYS
 
 /**
- * List filters kept in the URL (`?q=&project=&tag=&author=&status=`), so back navigation and shared links restore
+ * List filters kept in the URL (`?q=&project=&tag=&participant=&author=&status=`), so back navigation and shared links restore
  * them. `fixed` filters belong to the screen (a project page, «Личные») and are not editable.
  */
 export const useRecordingFilters = (fixed: () => RecordingFilters) => {
@@ -37,6 +38,7 @@ export const useRecordingFilters = (fixed: () => RecordingFilters) => {
   const search = field('search')
   const projectId = field('project_id')
   const tagId = field('tag_id')
+  const participantId = field('participant_id')
   const authorId = field('created_by_id')
   const status = field('status')
 
@@ -49,6 +51,7 @@ export const useRecordingFilters = (fixed: () => RecordingFilters) => {
     if (search.value?.trim()) result.search = search.value.trim()
     if (projectId.value) result.project_id = projectId.value
     if (tagId.value) result.tag_id = tagId.value
+    if (participantId.value) result.participant_id = participantId.value
     if (authorId.value) result.created_by_id = authorId.value
     if (status.value) result.status = status.value as RecordingStatus
     return { ...result, ...fixed() }
@@ -60,5 +63,5 @@ export const useRecordingFilters = (fixed: () => RecordingFilters) => {
     void router.replace({ query })
   }
 
-  return { search, projectId, tagId, authorId, status, params, active, reset }
+  return { search, projectId, tagId, participantId, authorId, status, params, active, reset }
 }

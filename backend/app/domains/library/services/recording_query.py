@@ -49,6 +49,10 @@ class RecordingQueryService:
             queryset = queryset.filter(project_id=query.project_id)
         if query.tag_id is not None:
             queryset = queryset.filter(id__in=Subquery(Recording.filter(tags__id=query.tag_id).values('id')))
+        if query.participant_id is not None:
+            queryset = queryset.filter(
+                id__in=Subquery(Recording.filter(participants__id=query.participant_id).values('id'))
+            )
         if query.created_by_id is not None:
             queryset = queryset.filter(created_by_id=query.created_by_id)
         if query.status is not None:

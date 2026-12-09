@@ -110,6 +110,17 @@ const detail = (event: RecordingEvent) => {
         .filter(Boolean)
         .join('  ')
     }
+    case 'participants': {
+      const added = names(data.added)
+      const removed = names(data.removed)
+      // «Добавлены: Анна, Олег; убраны: Иван»
+      const parts = [
+        added.length ? `добавлены: ${added.join(', ')}` : '',
+        removed.length ? `убраны: ${removed.join(', ')}` : '',
+      ].filter(Boolean)
+      const line = parts.join('; ')
+      return line.charAt(0).toLocaleUpperCase('ru') + line.slice(1)
+    }
     case 'failed':
       return text(data.message)
     case 'transcribed':

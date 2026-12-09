@@ -13,8 +13,10 @@
   /* Rem base: 93.75% = 15px with the default browser setting (text-sm ≈ 13px) and still follows the user's
      font-size preference. All Tailwind spacing and type utilities are rem-based, so this one value scales the whole UI. */
   --font-size-root: 93.75%;
-  /* One content column for every page: lists, project, recording, settings and the public share page. */
+  /* One reading column for the recording, settings and the public share page; lists with property columns (all
+     recordings, a project's recordings) take the wide one. */
   --page-width: 63rem;
+  --page-width-wide: 76rem;
   --app-font-sans: -apple-system, BlinkMacSystemFont, 'Inter Variable', 'Segoe UI', 'Helvetica Neue', Arial, sans-serif;
 
   /* Surfaces and text. Hearfolio: white page, a slightly tinted sidebar (Notion-like). */

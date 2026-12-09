@@ -1,5 +1,5 @@
 <template>
-  <AppDocumentPage>
+  <AppDocumentPage wide>
     <template
       v-if="!project"
       #state

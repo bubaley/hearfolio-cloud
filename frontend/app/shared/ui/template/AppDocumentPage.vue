@@ -53,15 +53,15 @@
       <!-- Loading, not found and similar states replace the whole document, in the same column. -->
       <div
         v-if="$slots.state"
-        class="mx-auto w-full max-w-(--page-width)"
-        :class="DOCUMENT_TOP_CLASS"
+        class="mx-auto w-full"
+        :class="[DOCUMENT_TOP_CLASS, columnClass]"
       >
         <slot name="state" />
       </div>
       <article
         v-else
-        class="mx-auto flex w-full max-w-(--page-width) flex-col gap-6"
-        :class="DOCUMENT_TOP_CLASS"
+        class="mx-auto flex w-full flex-col gap-6"
+        :class="[DOCUMENT_TOP_CLASS, columnClass]"
       >
         <header class="flex flex-col gap-3">
           <!-- The large icon of a list or a project; a recording has none and starts with its title. -->
@@ -121,9 +121,11 @@ const DOCUMENT_TOP_CLASS = 'pt-4 md:pt-6'
  * The page of the workspace: a top bar over the whole main area (`#lead`: where you are or the way back, by default
  * the icon and the title; `#actions` on the right), then one centered column with an optional large icon, a big
  * title, badges, a description and the content. «Все записи», «Личные», «Корзина», the project page and the
- * recording page share it. A list inside it pulls itself to the column edges (`-mx-3 md:-mx-4`).
+ * recording page share it. A list inside it pulls itself to the column edges (`-mx-3 md:-mx-4`). `wide` takes
+ * `--page-width-wide` instead of `--page-width`: lists of recordings, whose rows have property columns.
  */
-defineProps<{ title?: string; description?: string; icon?: Component }>()
+const props = defineProps<{ title?: string; description?: string; icon?: Component; wide?: boolean }>()
+const columnClass = computed(() => (props.wide ? 'max-w-(--page-width-wide)' : 'max-w-(--page-width)'))
 
 const { collapsed } = useSidebar()
 const scroller = ref<HTMLElement>()

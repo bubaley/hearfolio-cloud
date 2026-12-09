@@ -17,6 +17,7 @@ from app.core.services.s3_service import S3Error, S3NoSuchUploadError, S3Uploade
 from app.core.settings import settings
 from app.core.utils.date_utils import utcnow
 from app.domains.library.models import (
+    Participant,
     Project,
     Recording,
     RecordingErrorCode,
@@ -32,6 +33,7 @@ from app.domains.library.schemas import (
     UploadPartSchema,
     UploadPlanSchema,
 )
+from app.domains.library.services.participant_service import ParticipantService
 from app.domains.library.services.realtime import LibraryRealtime
 from app.domains.library.services.recording_service import RecordingService
 from app.domains.organization.models import Organization
@@ -71,6 +73,7 @@ class RecordingCreateData(BaseModel):
     data: RecordingCreateSchema
     project: Project | None
     tags: list[Tag]
+    participants: list[Participant] = []
 
     model_config = ConfigDict(arbitrary_types_allowed=True)
 
@@ -109,7 +112,12 @@ class UploadService:
         if data.project_id is not None:
             project = await RecordingService.validate_project(data.project_id, organization.id, author)
         tags = await RecordingService.validate_tags(data.tag_ids, organization.id) if data.tag_ids else []
-        return RecordingCreateData(organization=organization, author=author, data=data, project=project, tags=tags)
+        participants = (
+            await ParticipantService.validate_ids(data.participant_ids, organization.id) if data.participant_ids else []
+        )
+        return RecordingCreateData(
+            organization=organization, author=author, data=data, project=project, tags=tags, participants=participants
+        )
 
     @staticmethod
     def audio_key(original_filename: str, mime: str) -> str:
@@ -159,6 +167,8 @@ class UploadService:
                 await recording.save()
                 if payload.tags:
                     await recording.tags.add(*payload.tags)
+                if payload.participants:
+                    await recording.participants.add(*payload.participants)
                 await RecordingService.record_event(
                     recording, RecordingEventKind.CREATED, payload.author, {'source': data.source}
                 )

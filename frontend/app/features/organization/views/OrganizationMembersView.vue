@@ -4,11 +4,17 @@
     :description="description"
   >
     <template
-      v-if="menuActions.some((action) => !action.hidden) || isAdmin"
+      v-if="menuActions.some((action) => !action.hidden) || isAdmin || tab === 'external'"
       #actions
     >
       <AppButton
-        v-if="isAdmin"
+        v-if="tab === 'external'"
+        :icon="Plus"
+        label="Добавить"
+        @click="createOpen = true"
+      />
+      <AppButton
+        v-else-if="isAdmin"
         :icon="Link2"
         label="Пригласить по ссылке"
         @click="inviteOpen = true"
@@ -31,72 +37,100 @@
         </template>
       </AppMenu>
     </template>
-    <div class="flex flex-col gap-3">
-      <AppInput
-        v-if="items.length > 6 || search"
-        v-model="search"
-        is-search
-        clearable
-        placeholder="Найти по имени или email"
-        class="sm:max-w-xs"
-        aria-label="Поиск участников"
-      />
-      <AppAlert
-        v-if="error && !items.length"
-        tone="destructive"
-        title="Не удалось загрузить участников"
-      >
-        <AppTextButton
-          label="Повторить"
-          weight="medium"
-          @click="refetch()"
-        />
-      </AppAlert>
-      <ul
-        v-else-if="isLoading && !items.length"
-        aria-label="Загрузка"
-      >
-        <li
-          v-for="row in 3"
-          :key="row"
-          class="flex h-14 items-center gap-3 border-b border-border last:border-b-0"
-        >
-          <AppSkeleton circle />
-          <AppSkeleton
-            :lines="2"
-            class="max-w-xs"
+    <AppTabs
+      v-model="tab"
+      query-key="tab"
+      :tabs="tabs"
+      aria-label="Кого показать"
+      content-class="pt-4"
+    >
+      <AppTabPanel tab-value="members">
+        <div class="flex flex-col gap-3">
+          <AppInput
+            v-if="items.length > 6 || search"
+            v-model="search"
+            is-search
+            clearable
+            placeholder="Найти по имени или email"
+            class="sm:max-w-xs"
+            aria-label="Поиск сотрудников"
           />
-        </li>
-      </ul>
-      <ul v-else-if="visible.length">
-        <MemberRow
-          v-for="member in visible"
-          :key="member.id"
-          :member="member"
-          :is-self="member.user_id === user?.id"
-          :can-manage="isAdmin"
-          :can-manage-owners="isOwner"
-          :busy="busyId === member.id"
-          @role="(role) => changeRole(member, role)"
-          @remove="pendingRemove = member"
-          @leave="confirmLeave = true"
-        />
-      </ul>
-      <p
-        v-else
-        class="py-8 text-center text-sm text-muted-foreground"
-      >
-        {{ search ? `Никого не нашли по запросу «${search}»` : 'Пока здесь только вы. Пригласите коллег по ссылке' }}
-      </p>
-      <AppButton
-        v-if="hasNextPage"
-        variant="ghost"
-        label="Показать ещё"
-        :loading="isLoading"
-        class="self-start"
-        @click="loadNextPage()"
-      />
-    </div>
+          <AppAlert
+            v-if="error && !items.length"
+            tone="destructive"
+            title="Не удалось загрузить участников"
+          >
+            <AppTextButton
+              label="Повторить"
+              weight="medium"
+              @click="refetch()"
+            />
+          </AppAlert>
+          <ul
+            v-else-if="isLoading && !items.length"
+            aria-label="Загрузка"
+          >
+            <li
+              v-for="row in 3"
+              :key="row"
+              class="flex h-14 items-center gap-3 border-b border-border last:border-b-0"
+            >
+              <AppSkeleton circle />
+              <AppSkeleton
+                :lines="2"
+                class="max-w-xs"
+              />
+            </li>
+          </ul>
+          <ul v-else-if="visible.length">
+            <MemberRow
+              v-for="member in visible"
+              :key="member.id"
+              :member="member"
+              :is-self="member.user_id === user?.id"
+              :can-manage="isAdmin"
+              :can-manage-owners="isOwner"
+              :busy="busyId === member.id"
+              @role="(role) => changeRole(member, role)"
+              @remove="pendingRemove = member"
+              @leave="confirmLeave = true"
+              @open="openMemberCard(member)"
+            />
+          </ul>
+          <p
+            v-else
+            class="py-8 text-center text-sm text-muted-foreground"
+          >
+            {{
+              search ? `Никого не нашли по запросу «${search}»` : 'Пока здесь только вы. Пригласите коллег по ссылке'
+            }}
+          </p>
+          <AppButton
+            v-if="hasNextPage"
+            variant="ghost"
+            label="Показать ещё"
+            :loading="isLoading"
+            class="self-start"
+            @click="loadNextPage()"
+          />
+        </div>
+      </AppTabPanel>
+      <AppTabPanel tab-value="external">
+        <ParticipantsExternalList @open="(id) => openCard(id)" />
+      </AppTabPanel>
+    </AppTabs>
+
+    <ParticipantCreateModal
+      v-model:open="createOpen"
+      @created="(participant) => openCard(participant.id, true)"
+      @existing="(id) => openCard(id)"
+    />
+    <ParticipantCardDrawer
+      v-if="cardId"
+      v-model:open="cardOpen"
+      :participant-id="cardId"
+      :focus-description="cardFocusDescription"
+    />
 
     <InviteCreateModal v-model="inviteOpen" />
     <AppConfirmModal
@@ -125,8 +159,12 @@
 </template>
 
 <script setup lang="ts">
-import { Ellipsis, Link2, LogOut, UserPlus } from '@lucide/vue'
-import { useResourceList, useResourceMutations } from '~/shared/api/useResource'
+import { Ellipsis, Link2, LogOut, Plus, UserPlus } from '@lucide/vue'
+import { participantsList } from '~/shared/api/generated'
+import ParticipantCardDrawer from '~/features/participant/components/ParticipantCardDrawer.vue'
+import ParticipantCreateModal from '~/features/participant/components/ParticipantCreateModal.vue'
+import ParticipantsExternalList from '~/features/participant/components/ParticipantsExternalList.vue'
+import { useApiClient, useResourceList, useResourceMutations } from '~/shared/api/useResource'
 import type { AppMenuAction } from '~/shared/ui/app/AppMenu.vue'
 import InviteCreateModal from '../components/invite-list/InviteCreateModal.vue'
 import MemberRow from '../components/member-list/MemberRow.vue'
@@ -157,10 +195,45 @@ const visible = computed(() => {
   )
 })
 
+const tabs = [
+  { label: 'Сотрудники', value: 'members' },
+  { label: 'Внешние', value: 'external' },
+]
+const tab = ref('members')
+
+const createOpen = ref(false)
+const cardOpen = ref(false)
+const cardId = ref<string | null>(null)
+const cardFocusDescription = ref(false)
+const openCard = (participantId: string, focusDescription = false) => {
+  cardId.value = participantId
+  cardFocusDescription.value = focusDescription
+  cardOpen.value = true
+}
+
+// A member's card is their internal participant (the list call also creates a missing one).
+const client = useApiClient()
+const openMemberCard = async (member: OrganizationUser) => {
+  try {
+    const { data } = await participantsList({
+      client,
+      throwOnError: true,
+      query: { user_id: member.user_id, page_size: 1 },
+    })
+    const participant = data.data[0]
+    if (participant) openCard(participant.id)
+    else toast.error('Карточка участника не найдена')
+  } catch {
+    toast.error('Не удалось открыть карточку участника')
+  }
+}
+
 const description = computed(() =>
-  isAdmin.value
-    ? 'Роли: владелец управляет всем, администратор — участниками и настройками, участник работает с записями'
-    : 'Состав организации. Роли меняют владельцы и администраторы',
+  tab.value === 'external'
+    ? 'Люди не из организации, которые бывают на встречах. Описание «Кто это?» помогает AI в заметках'
+    : isAdmin.value
+      ? 'Роли: владелец управляет всем, администратор — участниками и настройками, участник работает с записями'
+      : 'Состав организации. Роли меняют владельцы и администраторы',
 )
 
 const membership = computed(() => items.value.find((member) => member.user_id === user.value?.id) ?? null)

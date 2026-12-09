@@ -9,6 +9,7 @@ from pydantic import ConfigDict, Field, StringConstraints, computed_field, field
 from app.core.models import BaseCreateSchema, BaseReadSchema, BaseSchema
 from app.core.settings import settings
 from app.domains.library.models import (
+    Participant,
     Project,
     ProjectMember,
     ProjectSuggestionState,
@@ -146,6 +147,102 @@ class TagBriefSchema(BaseSchema):
     color: TagColor
 
 
+# PARTICIPANT_SCHEMAS
+
+
+PARTICIPANT_DESCRIPTION_MAX_LENGTH = 2000
+
+
+class ParticipantKind(StrEnum):
+    # Linked to a member of the organization
+    INTERNAL = 'internal'
+    # Anyone else (also a member who left)
+    EXTERNAL = 'external'
+
+
+@schema(model=Participant)
+class ParticipantCreateSchema(BaseCreateSchema):
+    """Always an external participant; members get theirs automatically."""
+
+    name: str = Field(min_length=1, max_length=128)
+    description: str = Field('', max_length=PARTICIPANT_DESCRIPTION_MAX_LENGTH)
+
+    model_config = ConfigDict(extra='forbid')
+
+
+@schema(model=Participant)
+class ParticipantUpdateSchema(BaseCreateSchema):
+    """A member's participant: only `description` (its name follows the profile)."""
+
+    name: str | None = Field(None, min_length=1, max_length=128)
+    description: str | None = Field(None, max_length=PARTICIPANT_DESCRIPTION_MAX_LENGTH)
+
+    model_config = ConfigDict(extra='forbid')
+
+
+@schema(model=Participant)
+class ParticipantReadSchema(BaseReadSchema):
+    organization_id: UUID
+    name: str
+    description: str
+    user_id: UUID | None
+    user: LibraryUserSchema | None
+    created_by_id: UUID | None
+    # Who added an external participant (null for members' own and for deleted accounts)
+    created_by: LibraryUserSchema | None
+
+    @computed_field
+    @property
+    def is_external(self) -> bool:
+        """Not linked to a member of the organization."""
+        return self.user_id is None
+
+
+class ParticipantListQuery(BaseSchema):
+    # Substring of the name, case-insensitive (whitespace collapsed)
+    name: str | None = Field(None, max_length=128)
+    kind: ParticipantKind | None = None
+    user_id: UUID | None = None
+
+
+class ParticipantUsageSchema(BaseSchema):
+    """How many recordings visible to the caller have the participant."""
+
+    participant_id: UUID
+    recordings_count: int
+
+
+class ParticipantMergeSchema(BaseSchema):
+    """Move every recording of this external participant to `target_id`, then delete it."""
+
+    target_id: UUID
+
+
+@schema(model=Participant)
+class ParticipantBriefSchema(BaseSchema):
+    id: UUID
+    name: str
+    user_id: UUID | None
+
+    @computed_field
+    @property
+    def is_external(self) -> bool:
+        return self.user_id is None
+
+
+def _participants_list(value: Any) -> Any:
+    """Internal participants first, then by name."""
+    items = _as_list(value)
+    if not items:
+        return items
+
+    def key(item: Any) -> tuple[bool, str]:
+        get = item.get if isinstance(item, dict) else lambda name: getattr(item, name, None)
+        return get('user_id') is None, str(get('name') or '').casefold()
+
+    return sorted(items, key=key)
+
+
 # RECORDING_SCHEMAS
 
 
@@ -197,6 +294,7 @@ class RecordingReadSchema(BaseReadSchema):
     suggested_project: ProjectBriefSchema | None
     project_suggestion_state: ProjectSuggestionState
     tags: list[TagBriefSchema]
+    participants: list[ParticipantBriefSchema] = Field(default_factory=list)
     title: str
     title_source: TitleSource
     recorded_at: datetime
@@ -221,6 +319,7 @@ class RecordingReadSchema(BaseReadSchema):
     snippet_start_ms: int | None = None
 
     _tags_list = field_validator('tags', mode='before')(_as_list)
+    _participants = field_validator('participants', mode='before')(_participants_list)
 
     @computed_field
     @property
@@ -257,6 +356,7 @@ class RecordingCreateSchema(BaseSchema):
     project_id: UUID | None = None
     visibility: RecordingVisibility = RecordingVisibility.ORGANIZATION
     tag_ids: list[UUID] = Field(default_factory=list, max_length=20)
+    participant_ids: list[UUID] = Field(default_factory=list, max_length=50)
     transcript_text: str | None = None
     transcript_segments: list[TranscriptSegmentSchema] | None = None
     transcription_model: str | None = Field(None, max_length=255)
@@ -270,6 +370,8 @@ class RecordingUpdateSchema(BaseSchema):
     # Explicit null moves the recording out of its project
     project_id: UUID | None = None
     tag_ids: list[UUID] | None = Field(None, max_length=20)
+    # The full list of the recording's participants (internal and external)
+    participant_ids: list[UUID] | None = Field(None, max_length=50)
     visibility: RecordingVisibility | None = None
     # Rename speakers: label → name; null or "" goes back to «Спикер N». Other labels keep their names.
     speaker_names: dict[str, Annotated[str, StringConstraints(max_length=60)] | None] | None = Field(
@@ -282,6 +384,7 @@ class RecordingUpdateSchema(BaseSchema):
 class RecordingListQuery(BaseSchema):
     project_id: UUID | None = None
     tag_id: UUID | None = None
+    participant_id: UUID | None = None
     created_by_id: UUID | None = None
     status: RecordingStatus | None = None
     # Only the caller's personal recordings

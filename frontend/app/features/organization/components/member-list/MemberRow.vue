@@ -1,25 +1,32 @@
 <template>
   <li class="flex min-h-14 items-center gap-3 border-b border-border py-2 last:border-b-0">
-    <AppAvatar
-      :name="displayName"
-      variant="soft"
-    />
-    <div class="min-w-0 flex-1">
-      <div class="flex min-w-0 items-center gap-2">
-        <span class="truncate text-sm font-medium">{{ displayName }}</span>
-        <AppBadge
-          v-if="isSelf"
-          label="Вы"
-          tone="muted"
-        />
-      </div>
-      <div
-        v-if="hasName"
-        class="truncate text-sm text-muted-foreground"
-      >
-        {{ member.user.email }}
-      </div>
-    </div>
+    <button
+      type="button"
+      class="-mx-1 flex min-h-11 min-w-0 flex-1 items-center gap-3 rounded-md px-1 py-1 text-left outline-none hover:bg-field-hover focus-visible:ring-2 focus-visible:ring-ring"
+      :aria-label="`Открыть карточку: ${displayName}`"
+      @click="emit('open')"
+    >
+      <AppAvatar
+        :name="displayName"
+        variant="soft"
+      />
+      <span class="block min-w-0 flex-1">
+        <span class="flex min-w-0 items-center gap-2">
+          <span class="truncate text-sm font-medium">{{ displayName }}</span>
+          <AppBadge
+            v-if="isSelf"
+            label="Вы"
+            tone="muted"
+          />
+        </span>
+        <span
+          v-if="hasName"
+          class="block truncate text-sm text-muted-foreground"
+        >
+          {{ member.user.email }}
+        </span>
+      </span>
+    </button>
     <AppMenu
       v-if="actions.length"
       :actions="actions"
@@ -64,7 +71,7 @@ const props = defineProps<{
   busy?: boolean
 }>()
 
-const emit = defineEmits<{ role: [role: OrganizationRole]; remove: []; leave: [] }>()
+const emit = defineEmits<{ role: [role: OrganizationRole]; remove: []; leave: []; open: [] }>()
 
 const displayName = computed(() => userDisplayName(props.member.user))
 const hasName = computed(() => displayName.value !== props.member.user.email)

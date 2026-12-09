@@ -1,19 +1,22 @@
 from datetime import datetime, timedelta
 from enum import StrEnum
-from typing import Any
+from typing import Any, cast
 from uuid import UUID
 
+from loguru import logger
 from tortoise import fields
 from tortoise.backends.base.client import BaseDBAsyncClient
 from tortoise.contrib.postgres.fields import TSVectorField
 from tortoise.expressions import Q, Subquery
-from tortoise.signals import post_delete, pre_delete
+from tortoise.signals import post_delete, post_save, pre_delete
+from tortoise.transactions import in_transaction
 
 from app.core.models import BaseModel
 from app.core.scope import Scope
 from app.core.settings import settings
 from app.core.utils.date_utils import as_utc, utcnow
 from app.domains.organization.models import Organization, OrganizationUser
+from app.domains.user.models import User
 
 
 def _member_organizations(user_id: UUID) -> Q:
@@ -101,6 +104,38 @@ class Tag(BaseModel):
         ordering = ('name',)
 
 
+class Participant(BaseModel):
+    """
+    A person who took part in recorded meetings. Internal: linked to a member (`user`), one per member, created and
+    renamed by ParticipantService.reconcile. External: anyone else (`user` null); a member who leaves becomes one.
+    """
+
+    organization = fields.ForeignKeyField('models.Organization', related_name='participants', on_delete=fields.CASCADE)
+    organization_id: UUID
+    user = fields.ForeignKeyField('models.User', related_name='participants', null=True, on_delete=fields.SET_NULL)
+    user_id: UUID | None
+    name = fields.CharField(max_length=128)
+    # casefold(name) with whitespace collapsed: duplicate check for external participants and lookups by name
+    name_key = fields.CharField(max_length=128)
+    # Who this is (role, company): context for the AI
+    description = fields.TextField(default='')
+    created_by = fields.ForeignKeyField(
+        'models.User', related_name='created_participants', null=True, on_delete=fields.SET_NULL
+    )
+    created_by_id: UUID | None
+
+    recordings: fields.ManyToManyRelation[Recording]
+
+    tenant_scope = Scope(user=_member_organizations, organization='organization_id')
+
+    class Meta:
+        table = 'participant'
+        # Not unique on name_key: members may share a name
+        unique_together = (('organization', 'user'),)
+        indexes = (('organization_id', 'name_key'),)
+        ordering = ('name',)
+
+
 class RecordingVisibility(StrEnum):
     ORGANIZATION = 'organization'
     PERSONAL = 'personal'
@@ -168,6 +203,9 @@ class Recording(BaseModel):
     )
     tags: fields.ManyToManyRelation[Tag] = fields.ManyToManyField(
         'models.Tag', related_name='recordings', through='recording_tag'
+    )
+    participants: fields.ManyToManyRelation[Participant] = fields.ManyToManyField(
+        'models.Participant', related_name='recordings', through='recording_participant'
     )
 
     title = fields.CharField(max_length=255, default='')
@@ -266,6 +304,7 @@ class RecordingEventKind(StrEnum):
     RENAMED = 'renamed'
     MOVED = 'moved'
     TAGGED = 'tagged'
+    PARTICIPANTS = 'participants'
     SHARED = 'shared'
     UNSHARED = 'unshared'
     RESULT_CREATED = 'result_created'
@@ -326,3 +365,75 @@ async def drop_project_memberships(
         .using_db(using_db)
         .delete()
     )
+
+
+# Internal participants follow memberships and member names. ParticipantService.reconcile is idempotent; a failure
+# here must not break the membership or profile change, so it is logged (the participants list reconciles again).
+
+
+async def _reconcile_participants(organization_id: UUID) -> None:
+    from app.domains.library.services.participant_service import ParticipantService
+
+    try:
+        # Its own transaction (a savepoint inside the caller's): a failed statement must not abort the caller's
+        # PostgreSQL transaction, only roll back the reconcile.
+        async with in_transaction():
+            await ParticipantService.reconcile(organization_id)
+    except Exception as e:
+        logger.warning('Could not reconcile participants of organization {}: {}', organization_id, e)
+
+
+@post_save(OrganizationUser)
+async def reconcile_participants_on_join(
+    sender: type[OrganizationUser],
+    instance: OrganizationUser,
+    created: bool,
+    using_db: BaseDBAsyncClient | None,
+    update_fields: list[str] | None,
+) -> None:
+    if created:
+        await _reconcile_participants(instance.organization_id)
+
+
+@post_delete(OrganizationUser)
+async def reconcile_participants_on_leave(
+    sender: type[OrganizationUser], instance: OrganizationUser, using_db: BaseDBAsyncClient | None
+) -> None:
+    """The departed member's participant becomes external and keeps its recordings."""
+    await _reconcile_participants(instance.organization_id)
+
+
+PARTICIPANT_NAME_FIELDS = {'first_name', 'last_name', 'email'}
+
+
+@post_save(User)
+async def reconcile_participant_names(
+    sender: type[User],
+    instance: User,
+    created: bool,
+    using_db: BaseDBAsyncClient | None,
+    update_fields: list[str] | None,
+) -> None:
+    if created or (update_fields is not None and not PARTICIPANT_NAME_FIELDS.intersection(update_fields)):
+        return
+    organization_ids = await OrganizationUser.filter(user_id=instance.id).values_list('organization_id', flat=True)
+    for organization_id in cast(list[UUID], organization_ids):
+        await _reconcile_participants(organization_id)
+
+
+@pre_delete(User)
+async def collect_account_participants(sender: type[User], instance: User, using_db: BaseDBAsyncClient | None) -> None:
+    """The database detaches a deleted account's participants (SET NULL); remember them to bump their recordings."""
+    instance.__dict__['_library_participants'] = await Participant.filter(user_id=instance.id).values_list(
+        'id', flat=True
+    )
+
+
+@post_delete(User)
+async def touch_account_participants(sender: type[User], instance: User, using_db: BaseDBAsyncClient | None) -> None:
+    from app.domains.library.services.participant_service import ParticipantService
+    from app.domains.library.services.realtime import LibraryRealtime
+
+    participant_ids = instance.__dict__.pop('_library_participants', [])
+    if participant_ids:
+        await LibraryRealtime.touch(ParticipantService.recordings_of(participant_ids))

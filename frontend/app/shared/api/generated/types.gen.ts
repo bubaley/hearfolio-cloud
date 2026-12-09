@@ -905,6 +905,17 @@ export type OrganizationUserReadSchemaPage = {
 }
 
 /**
+ * ParticipantReadSchemaPage
+ */
+export type ParticipantReadSchemaPage = {
+  /**
+   * Data
+   */
+  data: Array<ParticipantReadSchema>
+  meta: ParticipantPagination
+}
+
+/**
  * ProjectReadSchemaPage
  */
 export type ProjectReadSchemaPage = {
@@ -979,6 +990,157 @@ export type UserTokenReadSchemaPage = {
    */
   data: Array<UserTokenReadSchema>
   meta: LightPageNumberPagination
+}
+
+/**
+ * ParticipantBriefSchema
+ */
+export type ParticipantBriefSchema = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * User Id
+   */
+  user_id: string | null
+  /**
+   * Is External
+   */
+  readonly is_external: boolean
+}
+
+/**
+ * ParticipantCreateSchema
+ *
+ * Always an external participant; members get theirs automatically.
+ */
+export type ParticipantCreateSchema = {
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Description
+   */
+  description?: string
+}
+
+/**
+ * ParticipantKind
+ */
+export type ParticipantKind = 'internal' | 'external'
+
+/**
+ * ParticipantMergeSchema
+ *
+ * Move every recording of this external participant to `target_id`, then delete it.
+ */
+export type ParticipantMergeSchema = {
+  /**
+   * Target Id
+   */
+  target_id: string
+}
+
+/**
+ * ParticipantPagination
+ */
+export type ParticipantPagination = {
+  /**
+   * Page
+   */
+  page?: number
+  /**
+   * Page Size
+   */
+  page_size?: number
+  /**
+   * Has Next
+   */
+  has_next?: boolean
+}
+
+/**
+ * ParticipantReadSchema
+ */
+export type ParticipantReadSchema = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Created At
+   */
+  created_at: string
+  /**
+   * Updated At
+   */
+  updated_at: string
+  /**
+   * Organization Id
+   */
+  organization_id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Description
+   */
+  description: string
+  /**
+   * User Id
+   */
+  user_id: string | null
+  user: LibraryUserSchema | null
+  /**
+   * Created By Id
+   */
+  created_by_id: string | null
+  created_by: LibraryUserSchema | null
+  /**
+   * Is External
+   *
+   * Not linked to a member of the organization.
+   */
+  readonly is_external: boolean
+}
+
+/**
+ * ParticipantUpdateSchema
+ *
+ * A member's participant: only `description` (its name follows the profile).
+ */
+export type ParticipantUpdateSchema = {
+  /**
+   * Name
+   */
+  name?: string | null
+  /**
+   * Description
+   */
+  description?: string | null
+}
+
+/**
+ * ParticipantUsageSchema
+ *
+ * How many recordings visible to the caller have the participant.
+ */
+export type ParticipantUsageSchema = {
+  /**
+   * Participant Id
+   */
+  participant_id: string
+  /**
+   * Recordings Count
+   */
+  recordings_count: number
 }
 
 /**
@@ -1298,6 +1460,10 @@ export type RecordingCreateSchema = {
    */
   tag_ids?: Array<string>
   /**
+   * Participant Ids
+   */
+  participant_ids?: Array<string>
+  /**
    * Transcript Text
    */
   transcript_text?: string | null
@@ -1368,6 +1534,10 @@ export type RecordingDetailSchema = {
    * Tags
    */
   tags: Array<TagBriefSchema>
+  /**
+   * Participants
+   */
+  participants?: Array<ParticipantBriefSchema>
   /**
    * Title
    */
@@ -1469,6 +1639,7 @@ export type RecordingEventKind =
   | 'renamed'
   | 'moved'
   | 'tagged'
+  | 'participants'
   | 'shared'
   | 'unshared'
   | 'result_created'
@@ -1581,6 +1752,10 @@ export type RecordingReadSchema = {
    * Tags
    */
   tags: Array<TagBriefSchema>
+  /**
+   * Participants
+   */
+  participants?: Array<ParticipantBriefSchema>
   /**
    * Title
    */
@@ -1785,6 +1960,10 @@ export type RecordingUpdateSchema = {
    * Tag Ids
    */
   tag_ids?: Array<string> | null
+  /**
+   * Participant Ids
+   */
+  participant_ids?: Array<string> | null
   visibility?: RecordingVisibility | null
   /**
    * Speaker Names
@@ -2986,6 +3165,17 @@ export type ErrorResponseWritable = {
 }
 
 /**
+ * ParticipantReadSchemaPage
+ */
+export type ParticipantReadSchemaPageWritable = {
+  /**
+   * Data
+   */
+  data: Array<ParticipantReadSchemaWritable>
+  meta: ParticipantPagination
+}
+
+/**
  * RecordingReadSchemaPage
  */
 export type RecordingReadSchemaPageWritable = {
@@ -2994,6 +3184,64 @@ export type RecordingReadSchemaPageWritable = {
    */
   data: Array<RecordingReadSchemaWritable>
   meta: RecordingPagination
+}
+
+/**
+ * ParticipantBriefSchema
+ */
+export type ParticipantBriefSchemaWritable = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * User Id
+   */
+  user_id: string | null
+}
+
+/**
+ * ParticipantReadSchema
+ */
+export type ParticipantReadSchemaWritable = {
+  /**
+   * Id
+   */
+  id: string
+  /**
+   * Created At
+   */
+  created_at: string
+  /**
+   * Updated At
+   */
+  updated_at: string
+  /**
+   * Organization Id
+   */
+  organization_id: string
+  /**
+   * Name
+   */
+  name: string
+  /**
+   * Description
+   */
+  description: string
+  /**
+   * User Id
+   */
+  user_id: string | null
+  user: LibraryUserSchema | null
+  /**
+   * Created By Id
+   */
+  created_by_id: string | null
+  created_by: LibraryUserSchema | null
 }
 
 /**
@@ -3049,6 +3297,10 @@ export type RecordingDetailSchemaWritable = {
    * Tags
    */
   tags: Array<TagBriefSchema>
+  /**
+   * Participants
+   */
+  participants?: Array<ParticipantBriefSchemaWritable>
   /**
    * Title
    */
@@ -3180,6 +3432,10 @@ export type RecordingReadSchemaWritable = {
    * Tags
    */
   tags: Array<TagBriefSchema>
+  /**
+   * Participants
+   */
+  participants?: Array<ParticipantBriefSchemaWritable>
   /**
    * Title
    */
@@ -8155,6 +8411,547 @@ export type TagsMergeResponses = {
 
 export type TagsMergeResponse = TagsMergeResponses[keyof TagsMergeResponses]
 
+export type ParticipantsListData = {
+  body?: never
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path?: never
+  query?: {
+    /**
+     * Name
+     */
+    name?: string | null
+    /**
+     * Kind
+     */
+    kind?: ParticipantKind | null
+    /**
+     * User Id
+     */
+    user_id?: string | null
+    /**
+     * Page
+     *
+     * Page number
+     */
+    page?: number
+    /**
+     * Page Size
+     *
+     * Number of records per page
+     */
+    page_size?: number
+  }
+  url: '/api/v1/participants'
+}
+
+export type ParticipantsListErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsListError = ParticipantsListErrors[keyof ParticipantsListErrors]
+
+export type ParticipantsListResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchemaPage
+}
+
+export type ParticipantsListResponse = ParticipantsListResponses[keyof ParticipantsListResponses]
+
+export type ParticipantsCreateData = {
+  body: ParticipantCreateSchema
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/api/v1/participants'
+}
+
+export type ParticipantsCreateErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsCreateError = ParticipantsCreateErrors[keyof ParticipantsCreateErrors]
+
+export type ParticipantsCreateResponses = {
+  /**
+   * Successful Response
+   */
+  201: ParticipantReadSchema
+}
+
+export type ParticipantsCreateResponse = ParticipantsCreateResponses[keyof ParticipantsCreateResponses]
+
+export type ParticipantsUsageData = {
+  body?: never
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path?: never
+  query?: never
+  url: '/api/v1/participants/usage'
+}
+
+export type ParticipantsUsageErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsUsageError = ParticipantsUsageErrors[keyof ParticipantsUsageErrors]
+
+export type ParticipantsUsageResponses = {
+  /**
+   * Response Participants Usage
+   *
+   * Successful Response
+   */
+  200: Array<ParticipantUsageSchema>
+}
+
+export type ParticipantsUsageResponse = ParticipantsUsageResponses[keyof ParticipantsUsageResponses]
+
+export type ParticipantsDestroyData = {
+  body?: never
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}'
+}
+
+export type ParticipantsDestroyErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsDestroyError = ParticipantsDestroyErrors[keyof ParticipantsDestroyErrors]
+
+export type ParticipantsDestroyResponses = {
+  /**
+   * Successful Response
+   */
+  204: void
+}
+
+export type ParticipantsDestroyResponse = ParticipantsDestroyResponses[keyof ParticipantsDestroyResponses]
+
+export type ParticipantsRetrieveData = {
+  body?: never
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}'
+}
+
+export type ParticipantsRetrieveErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsRetrieveError = ParticipantsRetrieveErrors[keyof ParticipantsRetrieveErrors]
+
+export type ParticipantsRetrieveResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchema
+}
+
+export type ParticipantsRetrieveResponse = ParticipantsRetrieveResponses[keyof ParticipantsRetrieveResponses]
+
+export type ParticipantsPartialUpdateData = {
+  body: ParticipantUpdateSchema
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}'
+}
+
+export type ParticipantsPartialUpdateErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsPartialUpdateError = ParticipantsPartialUpdateErrors[keyof ParticipantsPartialUpdateErrors]
+
+export type ParticipantsPartialUpdateResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchema
+}
+
+export type ParticipantsPartialUpdateResponse =
+  ParticipantsPartialUpdateResponses[keyof ParticipantsPartialUpdateResponses]
+
+export type ParticipantsUpdateData = {
+  body: ParticipantUpdateSchema
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}'
+}
+
+export type ParticipantsUpdateErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsUpdateError = ParticipantsUpdateErrors[keyof ParticipantsUpdateErrors]
+
+export type ParticipantsUpdateResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchema
+}
+
+export type ParticipantsUpdateResponse = ParticipantsUpdateResponses[keyof ParticipantsUpdateResponses]
+
+export type ParticipantsMergeData = {
+  body: ParticipantMergeSchema
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}/merge'
+}
+
+export type ParticipantsMergeErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsMergeError = ParticipantsMergeErrors[keyof ParticipantsMergeErrors]
+
+export type ParticipantsMergeResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchema
+}
+
+export type ParticipantsMergeResponse = ParticipantsMergeResponses[keyof ParticipantsMergeResponses]
+
 export type RecordingsListData = {
   body?: never
   headers?: {
@@ -8175,6 +8972,10 @@ export type RecordingsListData = {
      * Tag Id
      */
     tag_id?: string | null
+    /**
+     * Participant Id
+     */
+    participant_id?: string | null
     /**
      * Created By Id
      */

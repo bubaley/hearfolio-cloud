@@ -35,6 +35,7 @@ from app.domains.ai.services.usage_service import UsageRecorder
 from app.domains.ai.utils.transcript_phrases import speaker_labels, speaker_transcript
 from app.domains.library.models import Recording, RecordingStatus, Tag, TitleSource, UploadState
 from app.domains.library.schemas import TranscriptSegmentSchema
+from app.domains.library.services.participant_service import ParticipantService
 from app.domains.library.services.recording_service import RecordingService, transcript_end_ms
 from app.domains.library.services.visibility import LibraryVisibility
 from app.domains.organization.models import Organization
@@ -471,7 +472,10 @@ class RecordingProcessor:
         transcript = speaker_transcript(recording.transcript_segments)
         if not labels or not transcript:
             return
-        names = await tasks.name_speakers(transcript, labels)
+        if len(labels) < 2:
+            return
+        participants = await ParticipantService.context(recording)
+        names = await tasks.name_speakers(transcript, labels, participants)
         if names:
             await RecordingService.add_speaker_names(recording, names)
 

@@ -9,9 +9,16 @@ from app.core.exceptions import AppException
 from app.core.schemas import ErrorCode
 from app.core.viewsets import BaseModelViewSet, LightPageNumberPagination, PageResponse, with_stable_ordering
 from app.domains.library.filters import ProjectFilterSet, TagFilterSet
-from app.domains.library.models import Project, ProjectMember, Recording, RecordingEvent, Tag
+from app.domains.library.models import Participant, Project, ProjectMember, Recording, RecordingEvent, Tag
 from app.domains.library.schemas import (
     AudioUrlSchema,
+    ParticipantCreateSchema,
+    ParticipantKind,
+    ParticipantListQuery,
+    ParticipantMergeSchema,
+    ParticipantReadSchema,
+    ParticipantUpdateSchema,
+    ParticipantUsageSchema,
     ProjectCreateSchema,
     ProjectMemberCreateSchema,
     ProjectMemberReadSchema,
@@ -41,6 +48,7 @@ from app.domains.library.schemas import (
     UploadPlanSchema,
 )
 from app.domains.library.services.bulk_service import RecordingBulkService
+from app.domains.library.services.participant_service import ParticipantService
 from app.domains.library.services.project_service import ProjectService
 from app.domains.library.services.recording_presenter import RecordingPresenter
 from app.domains.library.services.recording_query import SYNC_PAGE_SIZE, RecordingQueryService
@@ -53,9 +61,10 @@ from app.shared.services.filter_objects_manager import FilterObjectsManager
 
 projects_router = APIRouter(prefix='/projects', tags=['projects'])
 tags_router = APIRouter(prefix='/tags', tags=['tags'])
+participants_router = APIRouter(prefix='/participants', tags=['participants'])
 recordings_router = APIRouter(prefix='/recordings', tags=['recordings'])
 public_share_router = APIRouter(prefix='/public/share', tags=['public-share'])
-routers = (projects_router, tags_router, recordings_router, public_share_router)
+routers = (projects_router, tags_router, participants_router, recordings_router, public_share_router)
 
 
 def _organization_id() -> UUID:
@@ -153,6 +162,72 @@ class TagViewSet(BaseModelViewSet[Tag]):
         return await TagReadSchema.from_tortoise_orm(await TagService.merge(source, target, self.user))
 
 
+class ParticipantPagination(LightPageNumberPagination[Participant]):
+    pass
+
+
+ParticipantPage = PageResponse[ParticipantReadSchema, ParticipantPagination]
+
+
+@viewset(participants_router)
+class ParticipantViewSet(BaseModelViewSet[Participant]):
+    """Meeting participants: members (internal, kept in sync with memberships) and external people."""
+
+    model = Participant
+    read_schema = ParticipantReadSchema
+    create_schema = ParticipantCreateSchema
+    update_schema = ParticipantUpdateSchema
+
+    @action(methods=['GET'], detail=False, name='list')
+    async def list_participants(
+        self,
+        query: Annotated[ParticipantListQuery, Query()],
+        pagination: Annotated[ParticipantPagination, Depends(ParticipantPagination.build)],
+    ) -> ParticipantPage:
+        """Members first, then by name. `name` is a case-insensitive substring."""
+        await ParticipantService.ensure_reconciled(_organization_id())
+        name_key = ParticipantService.name_key(query.name or '')
+        queryset = await self.get_queryset()
+        if name_key:
+            queryset = queryset.filter(name_key__contains=name_key)
+        if query.kind is not None:
+            queryset = queryset.filter(user_id__isnull=query.kind == ParticipantKind.EXTERNAL)
+        if query.user_id is not None:
+            queryset = queryset.filter(user_id=query.user_id)
+        queryset = ParticipantService.ordered(queryset)
+        items = await ParticipantReadSchema.from_queryset(pagination.paginate(queryset))
+        await pagination.fill_meta(queryset=queryset, data=items)
+        return cast(ParticipantPage, ParticipantPage.wrap(data=items, pagination=pagination))
+
+    async def perform_create(self, obj: Participant) -> Participant:
+        return await ParticipantService.create(obj, self.user)
+
+    @action(methods=['PUT', 'PATCH'], detail=True)
+    async def update(self, item_id: UUID, data: ParticipantUpdateSchema) -> ParticipantReadSchema:
+        participant = await self.get_object(item_id)
+        participant = await ParticipantService.update(participant, data.model_dump(exclude_unset=True), self.user)
+        return await ParticipantReadSchema.from_tortoise_orm(participant)
+
+    async def perform_destroy(self, obj: Participant) -> None:
+        await ParticipantService.delete(obj, self.user)
+
+    @action(methods=['GET'], detail=False)
+    async def usage(self) -> list[ParticipantUsageSchema]:
+        """Recordings per participant, counting only recordings the caller can see; unused ones are left out."""
+        counts = await ParticipantService.usage(self.user, _organization_id())
+        return [
+            ParticipantUsageSchema(participant_id=participant_id, recordings_count=count)
+            for participant_id, count in counts.items()
+        ]
+
+    @action(methods=['POST'], detail=True)
+    async def merge(self, item_id: UUID, data: ParticipantMergeSchema) -> ParticipantReadSchema:
+        """Move every recording of this external participant to `target_id` and delete it. Org admins only."""
+        source = await self.get_object(item_id)
+        target = await self.get_object(data.target_id)
+        return await ParticipantReadSchema.from_tortoise_orm(await ParticipantService.merge(source, target, self.user))
+
+
 class RecordingPagination(LightPageNumberPagination[Recording]):
     """`meta.total`: the exact number of matches, counted only for a search (null otherwise; fastapi-ronin's
     PageNumberPagination calls it `total` too)."""
@@ -208,7 +283,10 @@ class RecordingViewSet(BaseModelViewSet[Recording]):
 
     @action(methods=['POST'], detail=False, status_code=201)
     async def create(self, data: RecordingCreateSchema) -> RecordingCreatedSchema:
-        """Create (or, for a known `client_id`, return) a recording with an upload plan for its audio."""
+        """
+        Create (or, for a known `client_id`, return) a recording with an upload plan for its audio. A retry with a
+        known `client_id` returns the recording as it is: its project, tags and participants are not applied again.
+        """
         organization = get_current_auth_state().organization
         if organization is None:
             raise AppException.from_attrs(ErrorCode.VALIDATION_ERROR, 'Organization-Key header is required')

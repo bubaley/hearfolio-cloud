@@ -68,6 +68,30 @@
         class="w-40 shrink-0 max-md:[&_[data-app-select-trigger]]:h-11"
       />
       <AppSelect
+        v-model="participantId"
+        :auto-load="Boolean(participantId)"
+        :resource="participantResource"
+        search-param="name"
+        :option-label="(item: Participant) => item.name"
+        placeholder="Участник"
+        aria-label="Фильтр по участнику"
+        emit-value
+        clearable
+        clear-inline
+        class="w-40 shrink-0 max-md:[&_[data-app-select-trigger]]:h-11"
+      >
+        <template #item="{ item }">
+          <span class="flex min-w-0 flex-1 items-center gap-2">
+            <span class="truncate">{{ item.name }}</span>
+            <AppBadge
+              v-if="item.is_external"
+              label="внешний"
+              class="shrink-0"
+            />
+          </span>
+        </template>
+      </AppSelect>
+      <AppSelect
         v-model="status"
         :options="STATUS_FILTER_OPTIONS"
         option-value="value"
@@ -93,6 +117,7 @@
 
 <script setup lang="ts">
 import { organizationUserResource, type OrganizationUser } from '~/features/organization/resources/organizationUser'
+import { participantResource, type Participant } from '~/features/participant/resources/participant'
 import { projectResource } from '~/features/project/resources/project'
 import { tagResource, type Tag } from '~/features/tag/resources/tag'
 import { STATUS_FILTER_OPTIONS } from '../../composables/useRecordingLabels'
@@ -107,7 +132,9 @@ import TagChip from '~/features/tag/components/TagChip.vue'
  */
 const props = defineProps<{ fixed: RecordingFilters; trash?: boolean }>()
 
-const { search, projectId, tagId, authorId, status, active, reset } = useRecordingFilters(() => props.fixed)
+const { search, projectId, tagId, participantId, authorId, status, active, reset } = useRecordingFilters(
+  () => props.fixed,
+)
 const hidden = computed(() => Object.keys(props.fixed) as RecordingFilterKey[])
 
 const searchInput = ref<{ focus: () => void }>()
