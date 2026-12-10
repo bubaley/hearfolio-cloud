@@ -344,6 +344,10 @@ export type LibraryUserSchema = {
    * Avatar Url
    */
   avatar_url?: string | null
+  /**
+   * Is Active
+   */
+  is_active?: boolean
 }
 
 /**

@@ -9,6 +9,7 @@
       class="app-avatar__img"
       :src="src!"
       :alt="initial"
+      referrerpolicy="no-referrer"
       @error="imageFailed = true"
     />
     <span

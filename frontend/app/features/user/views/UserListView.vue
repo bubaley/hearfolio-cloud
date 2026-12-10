@@ -74,11 +74,12 @@
           tone="info"
           :icon="ShieldCheck"
         />
-        <span
+        <AppBadge
           v-else-if="data.is_active === false"
-          class="text-sm text-muted-foreground"
-          >Отключён</span
-        >
+          label="Заблокирован"
+          tone="destructive"
+          variant="soft"
+        />
         <span
           v-else
           class="text-sm text-muted-foreground"

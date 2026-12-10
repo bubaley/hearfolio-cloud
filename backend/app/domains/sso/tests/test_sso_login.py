@@ -73,6 +73,33 @@ async def test_picture_claim_syncs_avatar_on_login_and_revalidation(api_client, 
     assert await SsoSessionService.revalidate(session) is True
     assert (await User.get(id=me['id'])).avatar_url is None
 
+    # Setting an avatar when the user previously had NULL (e.g. existing accounts before avatar sync) also updates it.
+    fake.picture = first_avatar
+    await session.refresh_from_db()
+    assert await SsoSessionService.revalidate(session) is True
+    assert (await User.get(id=me['id'])).avatar_url == first_avatar
+
+
+@pytest.mark.asyncio
+async def test_blocking_user_revokes_active_sso_session(api_client, idp, sso_org, user_factory, auth_headers):
+    organization, _, _ = await sso_org(join_policy=SsoJoinPolicy.PROVIDER)
+    admin = await user_factory(is_superuser=True)
+    idp.add_user(sub='u-block', email='block@corp.example')
+
+    response = await sso_sign_in(api_client, idp, organization.key, 'u-block')
+    assert _location(response)[0] == '/home'
+    user_id = (await api_client.get('/api/v1/auth/me')).json()['user']['id']
+    api_client.cookies.clear()
+
+    blocked = await api_client.patch(
+        f'/api/v1/users/{user_id}', json={'is_active': False}, headers=await auth_headers(admin)
+    )
+    assert blocked.status_code == 200, blocked.text
+    assert blocked.json()['is_active'] is False
+    session = await SsoSession.get(user_id=user_id)
+    assert session.revoked_at is not None
+    assert session.revoke_reason == 'user_inactive'
+
 
 @pytest.mark.asyncio
 async def test_unsafe_picture_claim_is_ignored(api_client, idp, sso_org):

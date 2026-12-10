@@ -19,6 +19,12 @@
             label="Вы"
             tone="muted"
           />
+          <AppBadge
+            v-if="member.user.is_active === false"
+            label="Заблокирован"
+            tone="destructive"
+            variant="soft"
+          />
         </span>
         <span
           v-if="hasName"

@@ -44,6 +44,7 @@ class LibraryUserSchema(BaseSchema):
     last_name: str
     email: str
     avatar_url: str | None = None
+    is_active: bool = True
 
 
 # PROJECT_SCHEMAS

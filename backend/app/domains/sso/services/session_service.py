@@ -246,7 +246,7 @@ class SsoSessionService:
         if sso_claims.picture:
             await (
                 User.filter(id=identity.user_id)
-                .exclude(avatar_url=sso_claims.picture)
+                .filter(Q(avatar_url__isnull=True) | ~Q(avatar_url=sso_claims.picture))
                 .update(avatar_url=sso_claims.picture, updated_at=utcnow())
             )
         elif sso_claims.has_profile_claims:

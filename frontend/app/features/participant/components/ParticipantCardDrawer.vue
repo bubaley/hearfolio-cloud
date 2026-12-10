@@ -67,6 +67,12 @@
                 :tone="participant.is_external ? 'muted' : 'info'"
                 variant="soft"
               />
+              <AppBadge
+                v-if="participant.user && participant.user.is_active === false"
+                label="Заблокирован"
+                tone="destructive"
+                variant="soft"
+              />
               <span
                 v-if="participant.user"
                 class="min-w-0 truncate"
@@ -190,13 +196,24 @@
     :count="count"
     @deleted="closeDiscarding"
   />
+  <AppConfirmModal
+    v-model="blockOpen"
+    title="Заблокировать пользователя?"
+    subtitle="Все активные сеансы, SSO-сессии и токены будут немедленно сброшены. Пользователь больше не сможет войти в Hearfolio."
+    confirm-text="Заблокировать"
+    :confirm-props="{ variant: 'destructive' }"
+    :confirm="() => setMemberActive(false)"
+  />
 </template>
 
 <script setup lang="ts">
 import { recordingsCountLabel } from '~/features/tag/composables/useTagUsage'
-import { ArrowRight, Ellipsis, Link2, Pencil, Trash2 } from '@lucide/vue'
+import { ArrowRight, Ban, Ellipsis, Link2, Pencil, ShieldCheck, Trash2 } from '@lucide/vue'
+import { useQueryCache } from '@pinia/colada'
+import { usersPartialUpdate } from '~/shared/api/generated'
 import type { AppMenuAction } from '~/shared/ui/app/AppMenu.vue'
-import { useResourceItem, useResourceMutations } from '~/shared/api/useResource'
+import { useApiClient, useResourceItem, useResourceMutations } from '~/shared/api/useResource'
+import { useOrganizationRole } from '~/features/organization/composables/useOrganizationRole'
 import { participantResource, type Participant, type ParticipantForm } from '../resources/participant'
 import {
   PARTICIPANT_DESCRIPTION_MAX_LENGTH,
@@ -220,6 +237,10 @@ const props = defineProps<{
 const open = defineModel<boolean>('open', { default: false })
 
 const toast = useToast()
+const client = useApiClient()
+const queryCache = useQueryCache()
+const { user: currentUser } = useSession()
+const { isSuperuser } = useOrganizationRole()
 const { data, error, refetch } = useResourceItem(participantResource, () => props.participantId)
 const participant = computed<Participant | undefined>(() =>
   data.value && data.value.id === props.participantId ? data.value : undefined,
@@ -332,18 +353,64 @@ const onMemberNameUpdated = (updated: Participant) => {
 }
 const mergeOpen = ref(false)
 const deleteOpen = ref(false)
-const manageActions = computed<AppMenuAction[]>(() =>
-  participant.value && canManage(participant.value)
-    ? [
-        { label: 'Связать с участником…', icon: Link2, action: () => void (mergeOpen.value = true) },
-        {
-          label: 'Удалить',
-          icon: Trash2,
-          destructive: true,
-          separatorBefore: true,
-          action: () => void (deleteOpen.value = true),
-        },
-      ]
-    : [],
+const blockOpen = ref(false)
+const setMemberActive = async (active: boolean) => {
+  const userId = participant.value?.user?.id
+  if (!userId) return
+  try {
+    await usersPartialUpdate({ client, throwOnError: true, path: { item_id: userId }, body: { is_active: active } })
+    await Promise.all([
+      queryCache.invalidateQueries({ key: [participantResource.key] }),
+      queryCache.invalidateQueries({ key: ['organization-users'] }),
+      queryCache.invalidateQueries({ key: ['users'] }),
+    ])
+    toast.default(active ? 'Пользователь разблокирован' : 'Пользователь заблокирован')
+    blockOpen.value = false
+  } catch {
+    toast.error(active ? 'Не удалось разблокировать пользователя' : 'Не удалось заблокировать пользователя')
+  }
+}
+const canToggleBlock = computed(() =>
+  Boolean(
+    isSuperuser.value &&
+    participant.value &&
+    !participant.value.is_external &&
+    participant.value.user &&
+    participant.value.user.id !== currentUser.value?.id,
+  ),
 )
+const manageActions = computed<AppMenuAction[]>(() => {
+  const current = participant.value
+  if (!current) return []
+  if (canManage(current)) {
+    return [
+      { label: 'Связать с участником…', icon: Link2, action: () => void (mergeOpen.value = true) },
+      {
+        label: 'Удалить',
+        icon: Trash2,
+        destructive: true,
+        separatorBefore: true,
+        action: () => void (deleteOpen.value = true),
+      },
+    ]
+  }
+  if (canToggleBlock.value) {
+    const active = current.user?.is_active !== false
+    return [
+      active
+        ? {
+            label: 'Заблокировать пользователя',
+            icon: Ban,
+            destructive: true,
+            action: () => void (blockOpen.value = true),
+          }
+        : {
+            label: 'Разблокировать пользователя',
+            icon: ShieldCheck,
+            action: () => void setMemberActive(true),
+          },
+    ]
+  }
+  return []
+})
 </script>

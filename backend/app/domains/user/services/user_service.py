@@ -35,6 +35,9 @@ class UserService:
     @staticmethod
     async def after_update(user: User, changes: dict[str, Any]) -> None:
         if changes.get('is_active') is False:
+            from app.domains.sso.services.session_service import SsoSessionService
+
+            await SsoSessionService.revoke_where('user_inactive', user_id=user.id)
             await AuthService.invalidate_user_tokens(user)
 
     # PASSWORD

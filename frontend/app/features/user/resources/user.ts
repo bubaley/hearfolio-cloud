@@ -15,6 +15,7 @@ export type UserForm = {
   first_name: string
   last_name: string
   is_superuser: boolean
+  is_active: boolean
   /** Only sent on create. */
   password: string
 }
@@ -28,6 +29,7 @@ export const userResource = defineResource({
     first_name: item?.first_name ?? '',
     last_name: item?.last_name ?? '',
     is_superuser: item?.is_superuser ?? false,
+    is_active: item?.is_active ?? true,
     password: '',
   }),
   toCreate: ({ email, first_name, last_name, password, is_superuser }) => ({
@@ -37,7 +39,13 @@ export const userResource = defineResource({
     password,
     is_superuser,
   }),
-  toUpdate: ({ email, first_name, last_name, is_superuser }) => ({ email, first_name, last_name, is_superuser }),
-  // Names show up in the session (profile) and in member lists.
-  invalidates: ['session', 'organization-users'],
+  toUpdate: ({ email, first_name, last_name, is_superuser, is_active }) => ({
+    email,
+    first_name,
+    last_name,
+    is_superuser,
+    is_active,
+  }),
+  // Names and active status show up in the session (profile), member lists and participant cards.
+  invalidates: ['session', 'organization-users', 'participants'],
 })
