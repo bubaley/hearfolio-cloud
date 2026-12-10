@@ -48,6 +48,44 @@ async def test_existing_member_signs_in_and_is_linked_by_verified_email(api_clie
 
 
 @pytest.mark.asyncio
+async def test_picture_claim_syncs_avatar_on_login_and_revalidation(api_client, idp, sso_org):
+    from app.domains.sso.services.session_service import SsoSessionService
+
+    organization, _, _ = await sso_org(join_policy=SsoJoinPolicy.PROVIDER)
+    first_avatar = 'https://tasker.example.com/media/avatar/u1.png'
+    second_avatar = 'https://tasker.example.com/media/avatar/u1-v2.png'
+    fake = idp.add_user(sub='u-pic', email='pic@corp.example', picture=first_avatar)
+
+    response = await sso_sign_in(api_client, idp, organization.key, 'u-pic')
+    assert _location(response)[0] == '/home'
+    me = (await api_client.get('/api/v1/auth/me')).json()['user']
+    assert me['avatar_url'] == first_avatar
+
+    # Revalidation picks up an updated avatar URL from the provider.
+    fake.picture = second_avatar
+    session = await SsoSession.get(user_id=me['id'])
+    assert await SsoSessionService.revalidate(session) is True
+    assert (await User.get(id=me['id'])).avatar_url == second_avatar
+
+    # Removing the avatar at the provider clears it on revalidation.
+    fake.picture = ''
+    await session.refresh_from_db()
+    assert await SsoSessionService.revalidate(session) is True
+    assert (await User.get(id=me['id'])).avatar_url is None
+
+
+@pytest.mark.asyncio
+async def test_unsafe_picture_claim_is_ignored(api_client, idp, sso_org):
+    organization, _, _ = await sso_org(join_policy=SsoJoinPolicy.PROVIDER)
+    idp.add_user(sub='u-bad-pic', email='badpic@corp.example', picture='javascript:alert(1)')
+
+    response = await sso_sign_in(api_client, idp, organization.key, 'u-bad-pic')
+    assert _location(response)[0] == '/home'
+    me = (await api_client.get('/api/v1/auth/me')).json()['user']
+    assert me['avatar_url'] is None
+
+
+@pytest.mark.asyncio
 async def test_second_sign_in_finds_the_user_by_sub_even_when_the_email_changed(api_client, idp, sso_org, user_factory):
     organization, _, _ = await sso_org()
     member = await user_factory(email='a@corp.example')

@@ -13,6 +13,7 @@
           v-for="participant in shown"
           :key="participant.id"
           :name="participant.name"
+          :src="participant.avatar_url"
           :external="participant.is_external"
           :size="size"
           class="ring-2 ring-background"

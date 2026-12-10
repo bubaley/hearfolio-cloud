@@ -75,7 +75,8 @@ discovery лежит по `{issuer}/.well-known/openid-configuration`), scopes `
    (+`azp`), `exp`, `iat`, `nonce`, `at_hash`; затем userinfo (`sub` должен совпасть).
 3. Пользователь: по `(provider, sub)`; иначе — существующий аккаунт с той же почтой, **только если `email_verified`**;
    иначе — новый аккаунт, если правила разрешают вступление (тоже только с подтверждённой почтой). Проверяются домены и
-   группы; неучастник без права вступить получает `not_member`.
+   группы; неучастник без права вступить получает `not_member`. Стандартный claim `picture` (только `https://`, или
+   `http://localhost` при `DEBUG`) синхронизируется в `User.avatar_url` при входе, привязке и перепроверке сеанса.
 4. Сеанс: обычные cookie (`AuthService.start_session`) + `SsoSession`. Редирект на `redirect` (только same-site пути,
    например `/oauth/authorize?...` для приложения), иначе `/home`. Ошибки возвращаются на `/sso/<ключ>?sso_error=<код>`
    (привязка из профиля — на `/settings/profile?sso_error=`), тексты на русском — во фронтенде (`useSso.ts`).

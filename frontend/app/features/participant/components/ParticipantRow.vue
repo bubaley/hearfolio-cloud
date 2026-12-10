@@ -8,6 +8,7 @@
     >
       <ParticipantAvatar
         :name="participant.name"
+        :src="participant.user?.avatar_url"
         :external="participant.is_external"
       />
       <span class="flex min-w-0 flex-1 flex-col">

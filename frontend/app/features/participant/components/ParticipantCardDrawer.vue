@@ -42,6 +42,7 @@
         <div class="flex items-start gap-3">
           <ParticipantAvatar
             :name="participant.name"
+            :src="participant.user?.avatar_url"
             :external="participant.is_external"
             size="large"
           />
@@ -73,6 +74,17 @@
               >
             </div>
           </div>
+          <AppButton
+            v-if="memberNameEditable"
+            variant="ghost"
+            size="icon"
+            text-variant="muted"
+            class="size-11 shrink-0 md:size-control-sm"
+            :icon="Pencil"
+            aria-label="Изменить имя и фамилию"
+            title="Изменить имя и фамилию"
+            @click="memberNameOpen = true"
+          />
           <AppMenu
             v-if="manageActions.length"
             :actions="manageActions"
@@ -161,6 +173,11 @@
     </form>
   </AppDrawer>
 
+  <ParticipantMemberNameModal
+    v-model:open="memberNameOpen"
+    :participant="participant ?? null"
+    @updated="onMemberNameUpdated"
+  />
   <ParticipantMergeModal
     v-model:open="mergeOpen"
     :source="participant ?? null"
@@ -177,7 +194,7 @@
 
 <script setup lang="ts">
 import { recordingsCountLabel } from '~/features/tag/composables/useTagUsage'
-import { ArrowRight, Ellipsis, Link2, Trash2 } from '@lucide/vue'
+import { ArrowRight, Ellipsis, Link2, Pencil, Trash2 } from '@lucide/vue'
 import type { AppMenuAction } from '~/shared/ui/app/AppMenu.vue'
 import { useResourceItem, useResourceMutations } from '~/shared/api/useResource'
 import { participantResource, type Participant, type ParticipantForm } from '../resources/participant'
@@ -191,6 +208,7 @@ import { useParticipantPermissions } from '../composables/useParticipantPermissi
 import { useParticipantUsage } from '../composables/useParticipantUsage'
 import ParticipantAvatar from './ParticipantAvatar.vue'
 import ParticipantDeleteModal from './ParticipantDeleteModal.vue'
+import ParticipantMemberNameModal from './ParticipantMemberNameModal.vue'
 import ParticipantMergeModal from './ParticipantMergeModal.vue'
 
 /** Side card of one participant: name, kind, «Кто это?» for the AI, recordings, admin actions for externals. */
@@ -210,10 +228,11 @@ const { save } = useResourceMutations(participantResource)
 // Counted only while the card is open: every recording page mounts it closed.
 const { countOf } = useParticipantUsage({ enabled: open })
 const count = computed(() => (participant.value ? countOf(participant.value.id) : undefined))
-const { canEditName, canEditDescription, canManage } = useParticipantPermissions()
+const { canEditName, canEditDescription, canEditMemberName, canManage } = useParticipantPermissions()
 
 const nameEditable = computed(() => Boolean(participant.value && canEditName(participant.value)))
 const descriptionEditable = computed(() => Boolean(participant.value && canEditDescription(participant.value)))
+const memberNameEditable = computed(() => Boolean(participant.value && canEditMemberName(participant.value)))
 
 // The form is copied once per record (and after each save) together with a baseline: «dirty» compares the edits with
 // what was copied, so a background refetch neither marks the card dirty nor gets overwritten by a stale draft.
@@ -305,6 +324,12 @@ watch(
   },
 )
 
+const memberNameOpen = ref(false)
+const onMemberNameUpdated = (updated: Participant) => {
+  if (formFor.value !== updated.id) return
+  form.value.name = updated.name
+  baseline.value.name = updated.name
+}
 const mergeOpen = ref(false)
 const deleteOpen = ref(false)
 const manageActions = computed<AppMenuAction[]>(() =>

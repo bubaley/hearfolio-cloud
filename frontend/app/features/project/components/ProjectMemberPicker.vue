@@ -49,6 +49,7 @@
           />
           <AppAvatar
             :name="userDisplayName(member.user)"
+            :src="member.user.avatar_url"
             size="small"
             variant="soft"
           />

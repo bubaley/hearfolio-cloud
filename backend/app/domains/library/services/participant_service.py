@@ -285,6 +285,29 @@ class ParticipantService:
         return participant
 
     @classmethod
+    async def update_member_name(
+        cls, participant: Participant, first_name: str, last_name: str, actor: User
+    ) -> Participant:
+        """Change an internal participant's first and last name (updates their user profile). Org admins only."""
+        if not await cls.is_admin(actor, participant):
+            raise AppException.from_attrs(ErrorCode.FORBIDDEN, 'Only organization admins can do this')
+        if participant.user_id is None:
+            raise AppException.from_attrs(ErrorCode.VALIDATION_ERROR, 'Only member participants have a profile name')
+        normalized_first = cls.normalize_name(first_name)
+        normalized_last = cls.normalize_name(last_name)
+        if not normalized_first and not normalized_last:
+            raise AppException.from_attrs(ErrorCode.VALIDATION_ERROR, 'First name or last name is required')
+        user = await User.get_or_none(id=participant.user_id)
+        if user is None:
+            raise AppException.from_attrs(ErrorCode.NOT_FOUND, 'User not found')
+        if user.first_name != normalized_first or user.last_name != normalized_last:
+            user.first_name = normalized_first
+            user.last_name = normalized_last
+            user.updated_at = utcnow()
+            await user.save(update_fields=['first_name', 'last_name', 'updated_at'])
+        return await Participant.get(id=participant.id)
+
+    @classmethod
     async def validate_manage(cls, participant: Participant, actor: User) -> None:
         if not await cls.is_admin(actor, participant):
             raise AppException.from_attrs(ErrorCode.FORBIDDEN, 'Only organization admins can do this')

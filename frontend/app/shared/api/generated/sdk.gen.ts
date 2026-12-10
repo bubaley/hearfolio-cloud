@@ -125,6 +125,9 @@ import type {
   ParticipantsRetrieveResponses,
   ParticipantsUpdateData,
   ParticipantsUpdateErrors,
+  ParticipantsUpdateMemberNameData,
+  ParticipantsUpdateMemberNameErrors,
+  ParticipantsUpdateMemberNameResponses,
   ParticipantsUpdateResponses,
   ParticipantsUsageData,
   ParticipantsUsageErrors,
@@ -2215,6 +2218,36 @@ export const participantsMerge = <ThrowOnError extends boolean = false>(
       { scheme: 'bearer', type: 'http' },
     ],
     url: '/api/v1/participants/{item_id}/merge',
+    ...options,
+    headers: {
+      'Content-Type': 'application/json',
+      ...options.headers,
+    },
+  })
+
+/**
+ * Update Member Name
+ *
+ * Update a member's first and last name from their participant card. Org admins only.
+ */
+export const participantsUpdateMemberName = <ThrowOnError extends boolean = false>(
+  options: Options<ParticipantsUpdateMemberNameData, ThrowOnError>,
+): RequestResult<ParticipantsUpdateMemberNameResponses, ParticipantsUpdateMemberNameErrors, ThrowOnError> =>
+  (options.client ?? client).patch<
+    ParticipantsUpdateMemberNameResponses,
+    ParticipantsUpdateMemberNameErrors,
+    ThrowOnError
+  >({
+    security: [
+      {
+        in: 'cookie',
+        name: 'access_token',
+        type: 'apiKey',
+      },
+      { name: 'Authorization', type: 'apiKey' },
+      { scheme: 'bearer', type: 'http' },
+    ],
+    url: '/api/v1/participants/{item_id}/member-name',
     ...options,
     headers: {
       'Content-Type': 'application/json',

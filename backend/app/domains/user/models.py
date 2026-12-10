@@ -13,6 +13,7 @@ class User(BaseModel):
     password = fields.CharField(max_length=128)
     first_name = fields.CharField(max_length=128)
     last_name = fields.CharField(max_length=128)
+    avatar_url = fields.CharField(max_length=1024, null=True)
     is_superuser = fields.BooleanField(default=False)
     # Inactive users cannot log in, refresh or use any token.
     is_active = fields.BooleanField(default=True)

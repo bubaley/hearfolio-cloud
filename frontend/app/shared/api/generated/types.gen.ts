@@ -340,6 +340,10 @@ export type LibraryUserSchema = {
    * Email
    */
   email: string
+  /**
+   * Avatar Url
+   */
+  avatar_url?: string | null
 }
 
 /**
@@ -1009,6 +1013,10 @@ export type ParticipantBriefSchema = {
    */
   user_id: string | null
   /**
+   * Avatar Url
+   */
+  avatar_url?: string | null
+  /**
    * Is External
    */
   readonly is_external: boolean
@@ -1034,6 +1042,22 @@ export type ParticipantCreateSchema = {
  * ParticipantKind
  */
 export type ParticipantKind = 'internal' | 'external'
+
+/**
+ * ParticipantMemberNameUpdateSchema
+ *
+ * Update an internal participant's first and last name (updates their user profile). Org admins only.
+ */
+export type ParticipantMemberNameUpdateSchema = {
+  /**
+   * First Name
+   */
+  first_name?: string
+  /**
+   * Last Name
+   */
+  last_name?: string
+}
 
 /**
  * ParticipantMergeSchema
@@ -2947,6 +2971,10 @@ export type UserReadSchema = {
    */
   last_name: string
   /**
+   * Avatar Url
+   */
+  avatar_url?: string | null
+  /**
    * Is Superuser
    */
   is_superuser: boolean
@@ -3202,6 +3230,10 @@ export type ParticipantBriefSchemaWritable = {
    * User Id
    */
   user_id: string | null
+  /**
+   * Avatar Url
+   */
+  avatar_url?: string | null
 }
 
 /**
@@ -8951,6 +8983,74 @@ export type ParticipantsMergeResponses = {
 }
 
 export type ParticipantsMergeResponse = ParticipantsMergeResponses[keyof ParticipantsMergeResponses]
+
+export type ParticipantsUpdateMemberNameData = {
+  body: ParticipantMemberNameUpdateSchema
+  headers?: {
+    /**
+     * Organization-Key
+     *
+     * Key of the active organization; required by organization-scoped endpoints.
+     */
+    'Organization-Key'?: string | null
+  }
+  path: {
+    /**
+     * Item Id
+     */
+    item_id: string
+  }
+  query?: never
+  url: '/api/v1/participants/{item_id}/member-name'
+}
+
+export type ParticipantsUpdateMemberNameErrors = {
+  /**
+   * Bad Request
+   */
+  400: ErrorResponse
+  /**
+   * Unauthorized
+   */
+  401: ErrorResponse
+  /**
+   * Forbidden
+   */
+  403: ErrorResponse
+  /**
+   * Not Found
+   */
+  404: ErrorResponse
+  /**
+   * Conflict
+   */
+  409: ErrorResponse
+  /**
+   * Unprocessable Content
+   */
+  422: ErrorResponse
+  /**
+   * Too Many Requests
+   */
+  429: ErrorResponse
+  /**
+   * Internal Server Error
+   */
+  500: ErrorResponse
+}
+
+export type ParticipantsUpdateMemberNameError =
+  ParticipantsUpdateMemberNameErrors[keyof ParticipantsUpdateMemberNameErrors]
+
+export type ParticipantsUpdateMemberNameResponses = {
+  /**
+   * Successful Response
+   */
+  200: ParticipantReadSchema
+}
+
+export type ParticipantsUpdateMemberNameResponse =
+  ParticipantsUpdateMemberNameResponses[keyof ParticipantsUpdateMemberNameResponses]
 
 export type RecordingsListData = {
   body?: never

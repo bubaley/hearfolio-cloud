@@ -1,5 +1,6 @@
 <template>
   <AppDocumentPage
+    wide
     title="Проекты"
     description="Проекты организации, которые вам доступны. Архивные — в настройках, раздел «Проекты»"
     :icon="Folder"

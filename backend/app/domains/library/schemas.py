@@ -4,7 +4,7 @@ from typing import Annotated, Any, Literal
 from uuid import UUID
 
 from fastapi_ronin.decorators import schema
-from pydantic import ConfigDict, Field, StringConstraints, computed_field, field_validator
+from pydantic import ConfigDict, Field, StringConstraints, computed_field, field_validator, model_validator
 
 from app.core.models import BaseCreateSchema, BaseReadSchema, BaseSchema
 from app.core.settings import settings
@@ -43,6 +43,7 @@ class LibraryUserSchema(BaseSchema):
     first_name: str
     last_name: str
     email: str
+    avatar_url: str | None = None
 
 
 # PROJECT_SCHEMAS
@@ -180,6 +181,15 @@ class ParticipantUpdateSchema(BaseCreateSchema):
     model_config = ConfigDict(extra='forbid')
 
 
+class ParticipantMemberNameUpdateSchema(BaseSchema):
+    """Update an internal participant's first and last name (updates their user profile). Org admins only."""
+
+    first_name: str = Field('', max_length=128)
+    last_name: str = Field('', max_length=128)
+
+    model_config = ConfigDict(extra='forbid')
+
+
 @schema(model=Participant)
 class ParticipantReadSchema(BaseReadSchema):
     organization_id: UUID
@@ -223,6 +233,16 @@ class ParticipantBriefSchema(BaseSchema):
     id: UUID
     name: str
     user_id: UUID | None
+    avatar_url: str | None = None
+
+    @model_validator(mode='before')
+    @classmethod
+    def _extract_avatar(cls, data: Any) -> Any:
+        if isinstance(data, Participant):
+            user = getattr(data, '_user', None)
+            avatar_url = user.avatar_url if isinstance(user, User) else None
+            return {'id': data.id, 'name': data.name, 'user_id': data.user_id, 'avatar_url': avatar_url}
+        return data
 
     @computed_field
     @property

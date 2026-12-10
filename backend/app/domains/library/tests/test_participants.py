@@ -204,8 +204,14 @@ async def test_recording_participants_update_journal_and_filter(api_client, libr
     assert response.status_code == 200, response.text
     # Members first in the brief list.
     assert response.json()['participants'] == [
-        {'id': str(member.id), 'name': member.name, 'user_id': str(library.member.id), 'is_external': False},
-        {'id': str(guest.id), 'name': 'Guest', 'user_id': None, 'is_external': True},
+        {
+            'id': str(member.id),
+            'name': member.name,
+            'user_id': str(library.member.id),
+            'avatar_url': None,
+            'is_external': False,
+        },
+        {'id': str(guest.id), 'name': 'Guest', 'user_id': None, 'avatar_url': None, 'is_external': True},
     ]
     event = await RecordingEvent.get(recording_id=shared.id, kind=RecordingEventKind.PARTICIPANTS)
     assert sorted(event.data['added']) == sorted(['Guest', member.name]) and event.data['removed'] == []
@@ -421,3 +427,56 @@ async def test_account_deletion_bumps_recordings_of_its_participant(library, use
     await (await User.get(id=gone.id)).delete()
     assert (await Participant.get(id=participant.id)).user_id is None
     assert (await Recording.get(id=recording.id)).updated_at > before
+
+
+@pytest.mark.asyncio
+async def test_admin_can_update_member_first_and_last_name_from_participant_card(api_client, library):
+    member_participant = await _internal(library, library.member)
+    external = await _external(library, 'Гость')
+    url = f'/api/v1/participants/{member_participant.id}/member-name'
+
+    # Regular members cannot edit another member's name.
+    forbidden = await api_client.patch(
+        url, json={'first_name': 'Новое', 'last_name': 'Имя'}, headers=library.h(library.author)
+    )
+    assert forbidden.status_code == 403
+
+    # External participants do not have a user profile name.
+    external_resp = await api_client.patch(
+        f'/api/v1/participants/{external.id}/member-name',
+        json={'first_name': 'Имя', 'last_name': 'Фамилия'},
+        headers=library.h(library.admin),
+    )
+    assert external_resp.status_code == 400
+
+    # Empty first + last name is rejected.
+    empty = await api_client.patch(url, json={'first_name': '  ', 'last_name': ''}, headers=library.h(library.admin))
+    assert empty.status_code == 400
+
+    # Org admin updates both first_name and last_name; profile and participant name stay in sync.
+    updated = await api_client.patch(
+        url, json={'first_name': '  Елена ', 'last_name': ' Смирнова '}, headers=library.h(library.admin)
+    )
+    assert updated.status_code == 200, updated.text
+    body = updated.json()
+    assert body['name'] == 'Елена Смирнова'
+    assert body['user']['first_name'] == 'Елена'
+    assert body['user']['last_name'] == 'Смирнова'
+
+    refreshed_user = await User.get(id=library.member.id)
+    assert (refreshed_user.first_name, refreshed_user.last_name) == ('Елена', 'Смирнова')
+
+
+@pytest.mark.asyncio
+async def test_recording_participant_brief_includes_member_avatar_url(api_client, library):
+    avatar = 'https://cdn.example.com/avatars/member.png'
+    await User.filter(id=library.member.id).update(avatar_url=avatar)
+    member_participant = await _internal(library, library.member)
+    recording = await library.recording()
+    await recording.participants.add(member_participant)
+
+    response = await api_client.get(f'/api/v1/recordings/{recording.id}', headers=library.h(library.author))
+    assert response.status_code == 200, response.text
+    participants = response.json()['participants']
+    assert len(participants) == 1
+    assert participants[0]['avatar_url'] == avatar

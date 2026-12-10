@@ -1,8 +1,31 @@
 from dataclasses import dataclass
 from typing import Any
+from urllib.parse import urlsplit
 
+from app.core.settings import settings
 from app.domains.sso.models import SsoIdentity, SsoJoinPolicy, SsoProvider
-from app.domains.sso.services.oidc_client import normalize_groups
+from app.domains.sso.services.oidc_client import LOOPBACK_HOSTS, normalize_groups
+
+AVATAR_URL_MAX_LENGTH = 1024
+PROFILE_CLAIM_KEYS = frozenset({'name', 'given_name', 'family_name', 'picture'})
+
+
+def valid_picture_url(value: Any) -> str:
+    """Only http(s) URLs safe for `<img src>` (https in production, http loopback in DEBUG); rejects everything else."""
+    if not isinstance(value, str):
+        return ''
+    url = value.strip()
+    if not url or len(url) > AVATAR_URL_MAX_LENGTH:
+        return ''
+    parts = urlsplit(url)
+    host = (parts.hostname or '').rstrip('.').lower()
+    if not host or parts.username or parts.password or parts.fragment:
+        return ''
+    if parts.scheme == 'https':
+        return url
+    if parts.scheme == 'http' and settings.debug and (host in LOOPBACK_HOSTS or host.endswith('.localhost')):
+        return url
+    return ''
 
 
 @dataclass(frozen=True)
@@ -16,6 +39,8 @@ class SsoClaims:
     given_name: str
     family_name: str
     groups: list[str]
+    picture: str = ''
+    has_profile_claims: bool = False
 
     @property
     def email_domain(self) -> str:
@@ -44,6 +69,8 @@ class SsoClaims:
             given_name=text('given_name'),
             family_name=text('family_name'),
             groups=groups,
+            picture=valid_picture_url(claims.get('picture')),
+            has_profile_claims=any(key in claims for key in PROFILE_CLAIM_KEYS),
         )
 
 

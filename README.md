@@ -47,7 +47,7 @@ Generates an organization-scoped CRUD entity end to end — backend domain (mode
 
 ## Agent tooling
 
-[AGENTS.md](AGENTS.md) is the index agents read first (`CLAUDE.md` includes it). `.claude/` is committed: skills (`new-domain`, `verify`, `design-system`, `add-shadcn-component`, `sync-template`, `release`), review subagents (`domain-reviewer`, `ui-reviewer`) and hooks that block migration commands (prefix `ALLOW_MIGRATIONS=1` when you ask an agent to run one) and format every edited file. Editor setup: copy `.vscode/settings.json.example` to `.vscode/settings.json` and install the recommended extensions. Overview: [docs/architecture.md](docs/architecture.md#agent-tooling).
+[AGENTS.md](AGENTS.md) is the index agents read first (`CLAUDE.md` includes it). `.claude/` is committed: skills (`new-domain`, `verify`, `design-system`, `add-shadcn-component`, `sync-template`, `release`), review subagents (`domain-reviewer`, `ui-reviewer`) and a hook that formats every edited file. Editor setup: copy `.vscode/settings.json.example` to `.vscode/settings.json` and install the recommended extensions. Overview: [docs/architecture.md](docs/architecture.md#agent-tooling).
 
 ---
 

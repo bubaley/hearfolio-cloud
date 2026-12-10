@@ -73,6 +73,7 @@
           <dt class="sr-only">Учётная запись</dt>
           <AppAvatar
             :name="accountName"
+            :src="user?.avatar_url"
             variant="soft"
           />
           <dd class="min-w-0 flex-1">

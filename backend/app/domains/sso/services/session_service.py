@@ -243,6 +243,16 @@ class SsoSessionService:
             name=sso_claims.name[:255],
             groups=sso_claims.groups,
         )
+        if sso_claims.picture:
+            await (
+                User.filter(id=identity.user_id)
+                .exclude(avatar_url=sso_claims.picture)
+                .update(avatar_url=sso_claims.picture, updated_at=utcnow())
+            )
+        elif sso_claims.has_profile_claims:
+            await User.filter(id=identity.user_id, avatar_url__isnull=False).update(
+                avatar_url=None, updated_at=utcnow()
+            )
         await SsoSession.filter(id=session.id, revoked_at=None).update(validated_at=utcnow())
         return True
 

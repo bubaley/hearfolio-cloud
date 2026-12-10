@@ -278,6 +278,8 @@ class SsoLoginService:
                 identity = await SsoIdentity.create(
                     provider=provider, user=user, subject=claims.subject, created_user=created_user
                 )
+            if not created_user:
+                await cls._sync_avatar(user, claims)
             await cls._remember_claims(identity, claims)
             pair = await SsoSessionService.start(user, identity, provider, tokens)
         return CallbackResult(
@@ -325,7 +327,12 @@ class SsoLoginService:
         first_name, last_name = claims.given_name, claims.family_name
         if not first_name and not last_name:
             first_name, _, last_name = (claims.name or email.partition('@')[0]).partition(' ')
-        user = User(email=email, first_name=first_name[:128], last_name=last_name.strip()[:128])
+        user = User(
+            email=email,
+            first_name=first_name[:128],
+            last_name=last_name.strip()[:128],
+            avatar_url=claims.picture or None,
+        )
         # The account signs in through the provider; this password is never shown to anyone.
         await user.set_password_async(secrets.token_urlsafe(32))
         try:
@@ -333,6 +340,18 @@ class SsoLoginService:
         except IntegrityError as e:
             raise OidcError('email_taken', 'Аккаунт с этой почтой уже существует. Войдите по паролю') from e
         return user
+
+    @staticmethod
+    async def _sync_avatar(user: User, claims: SsoClaims) -> None:
+        if claims.picture:
+            if user.avatar_url != claims.picture:
+                user.avatar_url = claims.picture
+                user.updated_at = utcnow()
+                await user.save(update_fields=['avatar_url', 'updated_at'])
+        elif claims.has_profile_claims and user.avatar_url is not None:
+            user.avatar_url = None
+            user.updated_at = utcnow()
+            await user.save(update_fields=['avatar_url', 'updated_at'])
 
     @staticmethod
     async def _remember_claims(identity: SsoIdentity, claims: SsoClaims) -> None:
@@ -369,6 +388,7 @@ class SsoLoginService:
                 identity = await SsoIdentity.create(provider=provider, user=user, subject=claims.subject)
             except IntegrityError as e:
                 raise OidcError('identity_conflict', 'Аккаунт провайдера уже привязан') from e
+        await cls._sync_avatar(user, claims)
         await cls._remember_claims(identity, claims)
         pair = None
         # The linked account also signs this browser in through the provider, so an «SSO only» organization opens

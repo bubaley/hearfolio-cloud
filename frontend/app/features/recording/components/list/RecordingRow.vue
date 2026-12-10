@@ -144,6 +144,7 @@
         size="small"
         class="shrink-0 @3xl:hidden"
         :name="author"
+        :src="recording.created_by?.avatar_url"
         :title="author"
       />
       <!-- Wide lists: properties in fixed, left-aligned columns (tags, project, participants, duration, author, time),
@@ -207,6 +208,7 @@
           size="xsmall"
           class="shrink-0"
           :name="author"
+          :src="recording.created_by?.avatar_url"
           :title="author"
         />
         <span class="w-10 shrink-0 text-right tabular-nums">{{ time }}</span>

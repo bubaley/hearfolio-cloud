@@ -11,6 +11,7 @@
       >
         <AppAvatar
           :name="displayName"
+          :src="user?.avatar_url"
           size="small"
           variant="soft"
         />

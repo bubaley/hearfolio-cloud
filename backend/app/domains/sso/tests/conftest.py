@@ -40,6 +40,7 @@ class FakeUser:
     email_verified: bool = True
     name: str = 'Иван Петров'
     groups: list[str] = field(default_factory=list)
+    picture: str = ''
     active: bool = True
 
 
@@ -103,6 +104,8 @@ class FakeIdP:
             'name': user.name,
             'groups': user.groups,
         }
+        if user.picture:
+            claims['picture'] = user.picture
         if nonce is not None:
             claims['nonce'] = nonce
         if access_token is not None:
@@ -142,16 +145,16 @@ class FakeIdP:
             user = self.users.get(self.access_tokens.get(token, ''))
             if user is None or not user.active:
                 return httpx2.Response(401, json={'error': 'invalid_token'})
-            return httpx2.Response(
-                200,
-                json={
-                    'sub': user.sub,
-                    'email': user.email,
-                    'email_verified': user.email_verified,
-                    'name': user.name,
-                    'groups': user.groups,
-                },
-            )
+            info = {
+                'sub': user.sub,
+                'email': user.email,
+                'email_verified': user.email_verified,
+                'name': user.name,
+                'groups': user.groups,
+            }
+            if user.picture:
+                info['picture'] = user.picture
+            return httpx2.Response(200, json=info)
         return httpx2.Response(404)
 
     def _token(self, request: httpx2.Request) -> httpx2.Response:

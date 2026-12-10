@@ -163,6 +163,7 @@
             v-for="member in project.members.slice(0, 5)"
             :key="member.user_id"
             :name="userDisplayName(member.user)"
+            :src="member.user.avatar_url"
             size="small"
             variant="soft"
             class="ring-2 ring-background"

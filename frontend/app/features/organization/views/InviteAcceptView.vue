@@ -107,6 +107,7 @@
         <div class="flex items-center gap-3 rounded-lg border border-border px-3 py-2.5">
           <AppAvatar
             :name="accountName"
+            :src="user?.avatar_url"
             variant="soft"
           />
           <div class="min-w-0 flex-1">

@@ -12,6 +12,7 @@
     >
       <ParticipantAvatar
         :name="participant.name"
+        :src="participant.avatar_url"
         :external="participant.is_external"
         size="xsmall"
         class="shrink-0"
@@ -87,6 +88,7 @@
             <template v-if="option.participant">
               <ParticipantAvatar
                 :name="option.participant.name"
+                :src="option.participant.avatar_url"
                 :external="option.participant.is_external"
                 size="xsmall"
                 class="shrink-0"
@@ -208,6 +210,7 @@ const brief = (item: Participant | ParticipantBrief): ParticipantBrief => ({
   id: item.id,
   name: item.name,
   user_id: item.user_id,
+  avatar_url: 'user' in item ? (item.user?.avatar_url ?? null) : (item.avatar_url ?? null),
   is_external: item.is_external,
 })
 

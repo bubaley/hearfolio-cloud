@@ -6,7 +6,7 @@ from app.domains.library.schemas import RecordingDetailSchema, RecordingReadSche
 from app.domains.library.services.visibility import LibraryVisibility
 from app.domains.user.models import User
 
-RECORDING_RELATIONS = ('created_by', 'project', 'suggested_project', 'tags', 'participants')
+RECORDING_RELATIONS = ('created_by', 'project', 'suggested_project', 'tags', 'participants__user')
 
 
 class RecordingPresenter:

@@ -32,7 +32,7 @@ Same change, all of this (skip a row only if it does not apply):
 | Realtime | Org events go through **`OrganizationWebSocketService`**, not a new websocket stack |
 | Docs | [product.md](product.md) if the user can see or do something new ([template-core.md](template-core.md) for inherited capabilities in the template repo). Concept docs if the pattern itself changed |
 | Checks | `make lint` applied, `make check` is green |
-| Migration | Tell the user `make mm` / `make m` is needed. Do not run it unless they ask (the hook blocks it; `ALLOW_MIGRATIONS=1` after an explicit yes) |
+| Migration | Run `make mm` (and `make m` when local Postgres is up) after model changes |
 
 ---
 
@@ -251,7 +251,7 @@ The template is the seed of products that agents extend; this tooling keeps that
 AGENTS.md, CLAUDE.md      # Agent index (CLAUDE.md includes AGENTS.md)
 .claude/
   settings.json           # Hooks (committed); personal overrides in settings.local.json (ignored)
-  hooks/                  # block_migrations.py (PreToolUse Bash), format_file.py (PostToolUse Edit|Write)
+  hooks/                  # format_file.py (PostToolUse Edit|Write)
   skills/<name>/SKILL.md  # new-domain, verify, design-system, add-shadcn-component, sync-template, release
   agents/                 # domain-reviewer, ui-reviewer (subagents)
 scripts/
@@ -267,7 +267,6 @@ scripts/
 | Domain discovery | `backend/app/core/discovery.py`: no registration step for models or routers ([backend-concept.md](backend-concept.md#registration)) |
 | `make new-domain` | Scaffolds backend domain + frontend feature + drawer entry; never overwrites, never migrates ([backend-concept.md](backend-concept.md#scaffolding)) |
 | `make init` | Turns a template copy into a product ([README.md](../README.md#start-a-new-product)) |
-| Migration hook | Blocks `make m/mm/migrate/make-migrations` and `tortoise migrate/makemigrations/upgrade/downgrade` with a message to ask the user. `ALLOW_MIGRATIONS=1 <command>` passes, only after the user explicitly asked |
 | Format hook | Formats only the edited file: Ruff for `backend/**/*.py`, `vp fmt` for `frontend/**`; no-op elsewhere; reports formatter problems as a note and never fails the edit |
 | Skills | Short checklists that link to these docs; they do not copy rules |
 | Subagents | Read-only reviewers of a diff: backend rules (`domain-reviewer`), browser pass over affected screens (`ui-reviewer`) |

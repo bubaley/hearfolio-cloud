@@ -24,6 +24,7 @@ class UserReadSchema(BaseReadSchema):
     email: str
     first_name: str
     last_name: str
+    avatar_url: str | None = None
     is_superuser: bool
     is_active: bool
 

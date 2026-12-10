@@ -18,6 +18,7 @@
         >
           <AppAvatar
             :name="userDisplayName(member.user)"
+            :src="member.user.avatar_url"
             variant="soft"
           />
           <div class="min-w-0 flex-1">

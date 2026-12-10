@@ -7,6 +7,7 @@
       <div class="flex min-w-0 items-center gap-4">
         <AppAvatar
           :name="displayName"
+          :src="user?.avatar_url"
           size="large"
           variant="soft"
         />

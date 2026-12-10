@@ -95,6 +95,7 @@
             variant="soft"
             size="xsmall"
             :name="author"
+            :src="recording.created_by?.avatar_url"
           />
           <span class="truncate">{{ author }}</span>
         </div>

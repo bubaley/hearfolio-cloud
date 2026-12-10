@@ -30,7 +30,6 @@ If the knowledge graph is missing or stale, index the repo with codebase-memory.
 
 ## Always-on rules
 
-- **Do not run migrations** (`make mm`, `make m`, Tortoise migrate) unless the user explicitly asks. After model changes, describe the migration needed. A hook blocks these commands; when the user explicitly asked, prefix the command with `ALLOW_MIGRATIONS=1`.
 - **Do not duplicate.** Extend existing viewsets, UI primitives, repos, and helpers before creating new ones.
 - Comments in code: English only, and only when the logic is non-obvious.
 - User-facing UI copy is **Russian**. Do not add English labels, titles, or toasts in product screens. The one exception is the `/ui` component catalogue: its section titles and sample content are English so they read alongside the prop names they demonstrate.

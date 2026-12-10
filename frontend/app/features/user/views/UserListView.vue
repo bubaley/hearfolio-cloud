@@ -51,6 +51,7 @@
         <div class="flex min-w-0 items-center gap-3">
           <AppAvatar
             :name="userDisplayName(data)"
+            :src="data.avatar_url"
             variant="soft"
           />
           <div class="min-w-0">

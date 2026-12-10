@@ -15,6 +15,7 @@ from app.domains.library.schemas import (
     ParticipantCreateSchema,
     ParticipantKind,
     ParticipantListQuery,
+    ParticipantMemberNameUpdateSchema,
     ParticipantMergeSchema,
     ParticipantReadSchema,
     ParticipantUpdateSchema,
@@ -206,6 +207,15 @@ class ParticipantViewSet(BaseModelViewSet[Participant]):
     async def update(self, item_id: UUID, data: ParticipantUpdateSchema) -> ParticipantReadSchema:
         participant = await self.get_object(item_id)
         participant = await ParticipantService.update(participant, data.model_dump(exclude_unset=True), self.user)
+        return await ParticipantReadSchema.from_tortoise_orm(participant)
+
+    @action(methods=['PATCH'], detail=True, path='member-name')
+    async def update_member_name(self, item_id: UUID, data: ParticipantMemberNameUpdateSchema) -> ParticipantReadSchema:
+        """Update a member's first and last name from their participant card. Org admins only."""
+        participant = await self.get_object(item_id)
+        participant = await ParticipantService.update_member_name(
+            participant, data.first_name, data.last_name, self.user
+        )
         return await ParticipantReadSchema.from_tortoise_orm(participant)
 
     async def perform_destroy(self, obj: Participant) -> None:

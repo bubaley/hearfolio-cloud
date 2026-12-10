@@ -8,6 +8,7 @@
     >
       <AppAvatar
         :name="displayName"
+        :src="member.user.avatar_url"
         variant="soft"
       />
       <span class="block min-w-0 flex-1">
