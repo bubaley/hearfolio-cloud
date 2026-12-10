@@ -3,6 +3,10 @@
 All notable changes to this project are documented in this file.
 It is generated from conventional commits by the release job; do not edit it by hand.
 
+## [0.13.0] - 2026-12-10
+
+### Features
+- **cloud:** add member name modal, OIDC avatar sync, and wide projects page (DEV-16238) (1b76792)
 ## [0.12.0] - 2026-12-09
 
 ### Features

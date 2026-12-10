@@ -20,7 +20,7 @@ x-healthcheck: &healthcheck
 
 services:
   app:
-    image: ${APP_IMAGE:-bubaley/hearfolio-cloud:0.12.0}
+    image: ${APP_IMAGE:-bubaley/hearfolio-cloud:0.13.0}
     pull_policy: always
     restart: unless-stopped
     init: false # s6-overlay is PID 1
